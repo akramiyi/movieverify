@@ -114,10 +114,12 @@ test('Agent Zyan: probeEndpoint detects healthy JSON vs HTTP 500 vs unreachable'
 
 test('Agent Zyan: dispatchZyanTelegramAlerts respects cooldown and updates last_alerted_at', async () => {
   const sentMessages = [];
+  const sentOpts = [];
   const updatedIds = [];
   const mockBot = {
-    sendMessage: async (chatId, text) => {
+    sendMessage: async (chatId, text, opts) => {
       sentMessages.push({ chatId, text });
+      sentOpts.push(opts);
     },
   };
   const mockSupabase = {
@@ -137,8 +139,8 @@ test('Agent Zyan: dispatchZyanTelegramAlerts respects cooldown and updates last_
       id: 'inc-new-crit',
       severity: 'critical',
       category: 'notifications',
-      title: 'Overdue Scheduled Backlog',
-      recommendation: 'Run dispatch',
+      title: 'Overdue Scheduled <Backlog>',
+      recommendation: 'Check CRON_SECRET and movieverify_dispatch_cron_secret [urgent]',
       occurrence_count: 2,
       last_alerted_at: null,
     },
@@ -163,9 +165,20 @@ test('Agent Zyan: dispatchZyanTelegramAlerts respects cooldown and updates last_
 
   assert.equal(alerted, 1);
   assert.equal(sentMessages.length, 2);
-  assert.match(sentMessages[0].text, /Overdue Scheduled Backlog/);
+  assert.equal(sentOpts[0]?.parse_mode, 'HTML');
+  assert.match(sentMessages[0].text, /Overdue Scheduled &lt;Backlog&gt;/);
+  assert.match(sentMessages[0].text, /CRON_SECRET and movieverify_dispatch_cron_secret/);
   assert.doesNotMatch(sentMessages[0].text, /Broken link/);
   assert.deepEqual(updatedIds, ['inc-new-crit']);
+
+  const htmlReport = formatZyanTelegramReport({
+    overall_status: 'critical',
+    health_score: 75,
+    checks: [{ status: 'critical', label: 'Cron & Dispatch', detail: 'CRON_SECRET <mismatch>' }],
+    open_incidents: openIncidents,
+  });
+  assert.match(htmlReport, /<b>Cron &amp; Dispatch<\/b>: CRON_SECRET &lt;mismatch&gt;/);
+  assert.match(htmlReport, /<i>Check CRON_SECRET and movieverify_dispatch_cron_secret \[urgent\]<\/i>/);
 });
 
 test('Agent Zyan: runFullZyanAudit combines DB + external probes and detects critical outages', async () => {

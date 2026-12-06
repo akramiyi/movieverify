@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+const { escapeHtml } = require('./telegramPosterNotifier');
 
 const DEFAULT_PUBLIC_SITE = 'https://moviex.sbs';
 const DEFAULT_VERCEL_ORIGIN = 'https://movieverify.vercel.app';
@@ -284,18 +285,18 @@ async function dispatchZyanTelegramAlerts({ supabase, bot, adminIds = [], openIn
 
   const lines = dueIncidents.slice(0, 6).map((inc) => {
     const icon = inc.severity === 'critical' ? '🚨' : '⚠️';
-    return `${icon} *${inc.title}*\n   • Category: \`${inc.category}\` | Seen: ${inc.occurrence_count || 1}x\n   • Fix: ${inc.recommendation}`;
+    return `${icon} <b>${escapeHtml(inc.title)}</b>\n   • Category: <code>${escapeHtml(inc.category)}</code> | Seen: ${inc.occurrence_count || 1}x\n   • Fix: ${escapeHtml(inc.recommendation)}`;
   });
 
   const message =
-    `🤖 *Agent Zyan — Proactive Health Alert*\n\n` +
+    `🤖 <b>Agent Zyan — Proactive Health Alert</b>\n\n` +
     `${lines.join('\n\n')}\n\n` +
-    `_Open MovieVerify Admin Panel → 🤖 Agent Zyan for live diagnostics & one-click recovery._`;
+    `<i>Open MovieVerify Admin Panel → 🤖 Agent Zyan for live diagnostics &amp; one-click recovery.</i>`;
 
   let sentAdmins = 0;
   for (const chatId of adminIds) {
     try {
-      await bot.sendMessage(chatId, message, { parse_mode: 'Markdown' });
+      await bot.sendMessage(chatId, message, { parse_mode: 'HTML' });
       sentAdmins += 1;
     } catch (err) {
       console.warn(`[AgentZyan] Failed sending Telegram alert to ${chatId}:`, err.message);
@@ -546,12 +547,12 @@ function formatZyanTelegramReport(stateOrScan) {
 
   const checkLines = checks.slice(0, 12).map((c) => {
     const icon = c.status === 'critical' ? '🔴' : c.status === 'warning' ? '🟡' : '🟢';
-    return `${icon} *${c.label}*: ${c.detail}`;
+    return `${icon} <b>${escapeHtml(c.label)}</b>: ${escapeHtml(c.detail)}`;
   });
 
   const issueLines = openList.slice(0, 5).map((i) => {
     const icon = i.severity === 'critical' ? '🚨' : '⚠️';
-    return `${icon} *${i.title}* (${i.occurrence_count || 1}x)\n   _${i.recommendation}_`;
+    return `${icon} <b>${escapeHtml(i.title)}</b> (${i.occurrence_count || 1}x)\n   <i>${escapeHtml(i.recommendation)}</i>`;
   });
 
   const lastChecked = stateOrScan.latest_run?.created_at
@@ -559,13 +560,13 @@ function formatZyanTelegramReport(stateOrScan) {
     : 'Just now';
 
   return (
-    `🤖 *Agent Zyan — System Health Report*\n\n` +
-    `${statusIcon} *Overall Status:* \`${status.toUpperCase()}\` (*${score}/100*)\n` +
-    `🕒 *Last Audit:* ${lastChecked}\n\n` +
-    (checkLines.length > 0 ? `*Subsystems:*\n${checkLines.join('\n')}\n\n` : '') +
+    `🤖 <b>Agent Zyan — System Health Report</b>\n\n` +
+    `${statusIcon} <b>Overall Status:</b> <code>${escapeHtml(status.toUpperCase())}</code> (<b>${score}/100</b>)\n` +
+    `🕒 <b>Last Audit:</b> ${escapeHtml(lastChecked)}\n\n` +
+    (checkLines.length > 0 ? `<b>Subsystems:</b>\n${checkLines.join('\n')}\n\n` : '') +
     (issueLines.length > 0
-      ? `*Active Bugs / Warnings (${openList.length}):*\n${issueLines.join('\n\n')}`
-      : '🎉 *Zero active issues detected! All systems operational.*')
+      ? `<b>Active Bugs / Warnings (${openList.length}):</b>\n${issueLines.join('\n\n')}`
+      : '🎉 <b>Zero active issues detected! All systems operational.</b>')
   );
 }
 

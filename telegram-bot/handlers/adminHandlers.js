@@ -583,7 +583,7 @@ const registerAdminHandlers = (bot) => {
     const chatId = msg.chat.id;
     try {
       const state = await getZyanDashboardState(supabase);
-      await bot.sendMessage(chatId, formatZyanTelegramReport(state), { parse_mode: 'Markdown' });
+      await bot.sendMessage(chatId, formatZyanTelegramReport(state), { parse_mode: 'HTML' });
     } catch (err) {
       await bot.sendMessage(chatId, `❌ Agent Zyan status error: ${err.message}`);
     }
@@ -593,8 +593,8 @@ const registerAdminHandlers = (bot) => {
   bot.onText(/^\/zyan_scan(?:@\w+)?$/i, async (msg) => {
     if (!adminGuard(bot, msg)) return;
     const chatId = msg.chat.id;
-    const statusMsg = await bot.sendMessage(chatId, '🤖 *Agent Zyan:* Running full system health scan...', {
-      parse_mode: 'Markdown'
+    const statusMsg = await bot.sendMessage(chatId, '🤖 <b>Agent Zyan:</b> Running full system health scan...', {
+      parse_mode: 'HTML'
     });
     try {
       const report = await runFullZyanAudit({
@@ -609,7 +609,7 @@ const registerAdminHandlers = (bot) => {
       await bot.editMessageText(formatZyanTelegramReport(report), {
         chat_id: chatId,
         message_id: statusMsg.message_id,
-        parse_mode: 'Markdown'
+        parse_mode: 'HTML'
       });
     } catch (err) {
       await bot.editMessageText(`❌ Agent Zyan scan failed: ${err.message}`, {
