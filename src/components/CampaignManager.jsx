@@ -544,6 +544,20 @@ export default function CampaignManager({ initialView = 'form' }) {
     }
   };
 
+  const reportDispatchOutcome = (data, successMessage) => {
+    const sentCount = data.sent ?? data.dispatch_summary?.sent ?? 0;
+    const promotedCount = data.promoted_campaigns ?? data.promotion_summary?.promoted_count ?? 0;
+    const dispatchErr = [data.promo_error, data.dispatch_error].filter(Boolean).join(' | ');
+    if (dispatchErr) {
+      setActionStatus({
+        type: 'error',
+        message: `Dispatch completed with errors (${promotedCount} promoted, ${sentCount} sent): ${dispatchErr}`,
+      });
+      return;
+    }
+    setActionStatus({ type: 'success', message: successMessage(promotedCount, sentCount) });
+  };
+
   const handleTriggerDispatch = async () => {
     setIsDispatching(true);
     setActionStatus({ type: '', message: '' });
@@ -567,12 +581,11 @@ export default function CampaignManager({ initialView = 'form' }) {
         throw new Error(data.message || data.error || 'Failed to dispatch due campaigns');
       }
 
-      const sentCount = data.sent ?? data.dispatch_summary?.sent ?? 0;
-      const promotedCount = data.promoted_campaigns ?? data.promotion_summary?.promoted_count ?? 0;
-      setActionStatus({
-        type: 'success',
-        message: `Dispatch Cycle complete! ${promotedCount} scheduled campaign(s) promoted, ${sentCount} push delivery attempt(s) executed.`,
-      });
+      reportDispatchOutcome(
+        data,
+        (promotedCount, sentCount) =>
+          `Dispatch Cycle complete! ${promotedCount} scheduled campaign(s) promoted, ${sentCount} push delivery attempt(s) executed.`
+      );
       fetchCampaigns();
     } catch (err) {
       setActionStatus({ type: 'error', message: err.message });
@@ -614,11 +627,11 @@ export default function CampaignManager({ initialView = 'form' }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || 'Failed to dispatch');
 
-      const sentCount = data.sent ?? data.dispatch_summary?.sent ?? 0;
-      setActionStatus({
-        type: 'success',
-        message: `Campaign dispatched! ${sentCount} push alert(s) dispatched to active devices.`,
-      });
+      reportDispatchOutcome(
+        data,
+        (_promotedCount, sentCount) =>
+          `Campaign dispatched! ${sentCount} push alert(s) dispatched to active devices.`
+      );
       fetchCampaigns();
     } catch (err) {
       setActionStatus({ type: 'error', message: err.message });

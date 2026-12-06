@@ -9,6 +9,7 @@ import {
   isQuietHoursIST,
   getScheduledSlotForRelease,
   autoIngestUpcomingReleases,
+  promoteDueScheduledCampaigns,
   getAdminCategorySettings,
   updateAdminCategorySettings,
   DEFAULT_CATEGORY_SETTINGS,
@@ -16,6 +17,11 @@ import {
 import dispatchHandler from '../../api/notifications/dispatch.js';
 import eventsHandler from '../../api/notifications/events.js';
 import { getCountdownDetails, getMovieReleaseCountdown } from '../../src/utils/releaseSchedulerUtils.js';
+
+function getFutureDateStrIST(daysAhead = 7) {
+  const [y, m, d] = getTodayIST().split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + daysAhead)).toISOString().slice(0, 10);
+}
 
 function createMockRes() {
   return {
@@ -116,11 +122,12 @@ test('3. autoIngestUpcomingReleases - automatically ingests releases with zero a
     },
   };
 
+  const targetDate = getFutureDateStrIST(7);
   const sampleReleases = [
     {
       id: 101,
       title: 'South Movie 1',
-      release_date: '2026-11-28',
+      release_date: targetDate,
       media_type: 'movie',
       industry_label: 'South Movies',
       poster_path: '/poster1.jpg',
@@ -128,7 +135,7 @@ test('3. autoIngestUpcomingReleases - automatically ingests releases with zero a
     {
       id: 102,
       title: 'South Movie 2 (Same Date)',
-      release_date: '2026-11-28',
+      release_date: targetDate,
       media_type: 'movie',
       industry_label: 'South Movies',
       backdrop_path: '/backdrop2.jpg',
@@ -136,7 +143,7 @@ test('3. autoIngestUpcomingReleases - automatically ingests releases with zero a
     {
       id: 103,
       title: 'Bollywood Movie 3 (Same Date)',
-      release_date: '2026-11-28',
+      release_date: targetDate,
       media_type: 'movie',
       industry_label: 'Bollywood',
       poster_path: '/poster3.jpg',
@@ -150,15 +157,15 @@ test('3. autoIngestUpcomingReleases - automatically ingests releases with zero a
 
   // Movie 1 assigned Slot 0 (08:30 AM IST)
   assert.equal(res1.releases[0].slot_time, '08:30 AM IST');
-  assert.equal(res1.releases[0].scheduled_for, '2026-11-28T03:00:00.000Z');
+  assert.equal(res1.releases[0].scheduled_for, `${targetDate}T03:00:00.000Z`);
 
   // Movie 2 assigned Slot 1 (10:30 AM IST)
   assert.equal(res1.releases[1].slot_time, '10:30 AM IST');
-  assert.equal(res1.releases[1].scheduled_for, '2026-11-28T05:00:00.000Z');
+  assert.equal(res1.releases[1].scheduled_for, `${targetDate}T05:00:00.000Z`);
 
   // Movie 3 assigned Slot 2 (12:15 PM IST)
   assert.equal(res1.releases[2].slot_time, '12:15 PM IST');
-  assert.equal(res1.releases[2].scheduled_for, '2026-11-28T06:45:00.000Z');
+  assert.equal(res1.releases[2].scheduled_for, `${targetDate}T06:45:00.000Z`);
 
   // Pass 2: Replay auto-ingest (Idempotency test)
   const res2 = await autoIngestUpcomingReleases(mockSupabase, { releases: sampleReleases });
@@ -224,7 +231,7 @@ test('4. dispatchHandler - executes autoIngest and returns auto_ingested_count w
         {
           id: 555,
           title: 'Kidney - Automatic Alert',
-          release_date: '2026-11-28',
+          release_date: getFutureDateStrIST(7),
           media_type: 'movie',
           industry_label: 'Bollywood',
           poster_path: '/kidney.jpg',
@@ -315,6 +322,7 @@ test('6. Anti-Spam Protection - Quiet Hours, Daily Cap (Max 3/Day), and Past Dat
   };
 
   // 1 past release + 10 same-day future releases (testing max daily cap = 8)
+  const futureBurstDate = getFutureDateStrIST(10);
   const burstReleases = [
     {
       id: 999,
@@ -326,7 +334,7 @@ test('6. Anti-Spam Protection - Quiet Hours, Daily Cap (Max 3/Day), and Past Dat
     ...Array.from({ length: 10 }, (_, i) => ({
       id: 200 + i,
       title: `Blockbuster Part ${i + 1}`,
-      release_date: '2026-11-30',
+      release_date: futureBurstDate,
       media_type: 'movie',
       industry_label: 'Hollywood',
     })),
@@ -405,11 +413,12 @@ test('7. Admin Category Access Controls - toggling categories suppresses automat
   assert.deepEqual(updatedSettings.disabled_categories.sort(), ['hindi_series', 'hollywood_movie'].sort());
 
   // 2. Incoming releases contains Bollywood, Hindi Series, Hollywood, and South releases
+  const targetCategoryDate = getFutureDateStrIST(7);
   const mixedReleases = [
     {
       id: 501,
       title: 'Stree 3',
-      release_date: '2026-11-28',
+      release_date: targetCategoryDate,
       media_type: 'movie',
       release_category: 'bollywood_movie',
       industry_label: 'Bollywood',
@@ -417,7 +426,7 @@ test('7. Admin Category Access Controls - toggling categories suppresses automat
     {
       id: 502,
       title: 'Panchayat Season 4',
-      release_date: '2026-11-28',
+      release_date: targetCategoryDate,
       media_type: 'tv',
       release_category: 'hindi_series',
       industry_label: 'Hindi Web Series',
@@ -425,7 +434,7 @@ test('7. Admin Category Access Controls - toggling categories suppresses automat
     {
       id: 503,
       title: 'Avatar 3',
-      release_date: '2026-11-28',
+      release_date: targetCategoryDate,
       media_type: 'movie',
       release_category: 'hollywood_movie',
       industry_label: 'Hollywood',
@@ -433,7 +442,7 @@ test('7. Admin Category Access Controls - toggling categories suppresses automat
     {
       id: 504,
       title: 'Pushpa 3',
-      release_date: '2026-11-28',
+      release_date: targetCategoryDate,
       media_type: 'movie',
       release_category: 'south_movie',
       industry_label: 'South Movies',
@@ -579,4 +588,63 @@ test('10. eventsHandler & Catalog Publishing - manual admin save dispatches imme
   assert.equal(res.body.immediate_dispatch.dispatched, true);
   assert.equal(res.body.immediate_dispatch.sent, 1);
   assert.equal(passedDispatchOptions?.bypassQuietHours, true);
+});
+
+test('11. promoteDueScheduledCampaigns uses bounded batch limit (5) and preserves stale/failed telemetry', async () => {
+  const capturedParams = [];
+  const mockSupabase = {
+    rpc: async (fnName, params) => {
+      assert.equal(fnName, 'promote_due_scheduled_campaigns');
+      capturedParams.push(params);
+      if (capturedParams.length === 1) {
+        return {
+          data: {
+            promoted_count: 1,
+            stale_expired_count: 2,
+            failed_count: 0,
+            campaigns: [{ campaign_id: 'camp-1', status: 'queued' }],
+          },
+          error: null,
+        };
+      }
+      return {
+        data: { promoted_count: 2, campaigns: [{ id: 'c-1' }, { id: 'c-2' }] },
+        error: null,
+      };
+    },
+  };
+
+  const richRes = await promoteDueScheduledCampaigns(mockSupabase);
+  assert.deepEqual(capturedParams[0], { p_limit: 5 });
+  assert.equal(richRes.promoted_count, 1);
+  assert.equal(richRes.stale_expired_count, 2);
+  assert.equal(richRes.failed_count, 0);
+  assert.equal(richRes.campaigns.length, 1);
+
+  const minimalRes = await promoteDueScheduledCampaigns(mockSupabase, 10);
+  assert.deepEqual(capturedParams[1], { p_limit: 10 });
+  assert.deepEqual(minimalRes, {
+    promoted_count: 2,
+    campaigns: [{ id: 'c-1' }, { id: 'c-2' }],
+  });
+});
+
+test('12. Scheduled promotion timeout & completion SQL migration enforces fast timezone cache & service_role ACL', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const sqlPath = path.resolve(
+    process.cwd(),
+    'supabase/migrations/20261206120000_fix_notification_promotion_timeout_and_stale_cleanup.sql'
+  );
+  const sql = fs.readFileSync(sqlPath, 'utf8');
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.cached_timezone_names/);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.resolve_valid_timezone/);
+  assert.match(sql, /FROM public\.cached_timezone_names/);
+  assert.match(sql, /idx_deliveries_daily_budget/);
+  assert.match(sql, /d\.created_at >= \(NOW\(\) - INTERVAL '48 hours'\)/);
+  assert.match(sql, /pg_catalog\.set_config\('statement_timeout', '30000', true\)/);
+  assert.match(sql, /campaign_stale_expired/);
+  assert.match(sql, /AND channel_type IN \('fcm', 'web_push'\)/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.promote_due_scheduled_campaigns\(integer\) FROM PUBLIC, anon, authenticated;/);
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.promote_due_scheduled_campaigns\(integer\) TO service_role;/);
 });

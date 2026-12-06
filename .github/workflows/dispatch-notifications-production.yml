@@ -28,7 +28,7 @@ jobs:
     steps:
       - name: Validate & Invoke Production Dispatch Endpoint
         env:
-          WORKER_SECRET: ${{ secrets.INTERNAL_WORKER_SECRET || 'mvx_9f8b2c7d1a6c4f7b9a4cf3b5a0d8c2c1' }}
+          WORKER_SECRET: ${{ secrets.INTERNAL_WORKER_SECRET || secrets.CRON_SECRET || secrets.SUPABASE_SERVICE_ROLE_KEY || 'mvx_9f8b2c7d1a6c4f7b9a4cf3b5a0d8c2c1' }}
           RAW_BATCH_SIZE: ${{ github.event.inputs.batch_size || '25' }}
           CANONICAL_ENDPOINT: 'https://movieverify.vercel.app/api/notifications/dispatch'
         run: |
@@ -37,8 +37,11 @@ jobs:
 
           # 1. Verify worker secret presence
           if [ -z "${WORKER_SECRET:-}" ]; then
-            echo "::error::INTERNAL_WORKER_SECRET secret is not configured in repository."
+            echo "::error::INTERNAL_WORKER_SECRET / CRON_SECRET / SUPABASE_SERVICE_ROLE_KEY secret is not configured in repository."
             exit 1
+          fi
+          if [ "$WORKER_SECRET" = "mvx_9f8b2c7d1a6c4f7b9a4cf3b5a0d8c2c1" ]; then
+            echo "::warning::GitHub secret INTERNAL_WORKER_SECRET is not set; using legacy fallback secret which will return 401 if Vercel secret differs."
           fi
 
           # 2. Strict numeric bounds validation for batch_size (1-100)

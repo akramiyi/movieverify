@@ -21,9 +21,9 @@ import { getSupabaseServerClient } from './supabaseServer.js';
  * @param {number} limit Max scheduled campaigns to promote in one pass (1..100)
  * @returns {Promise<{ promoted_count: number, campaigns: Array, error?: string }>}
  */
-export async function promoteDueScheduledCampaigns(customSupabase = null, limit = 20) {
+export async function promoteDueScheduledCampaigns(customSupabase = null, limit = 5) {
   const supabase = getSupabaseServerClient(customSupabase);
-  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 5, 1), 100);
 
   // Attempt 1: Standard RPC with p_limit parameter
   let rpcRes = await supabase.rpc('promote_due_scheduled_campaigns', {
@@ -51,16 +51,26 @@ export async function promoteDueScheduledCampaigns(customSupabase = null, limit 
 
   let promotedCount = 0;
   let campaigns = [];
+  let staleExpiredCount;
+  let failedCount;
   if (typeof rpcRes?.data === 'number') {
     promotedCount = rpcRes.data;
   } else if (rpcRes?.data && typeof rpcRes.data === 'object') {
     promotedCount = rpcRes.data.promoted_count ?? 0;
     campaigns = Array.isArray(rpcRes.data.campaigns) ? rpcRes.data.campaigns : [];
+    if (rpcRes.data.stale_expired_count !== undefined) {
+      staleExpiredCount = rpcRes.data.stale_expired_count;
+    }
+    if (rpcRes.data.failed_count !== undefined) {
+      failedCount = rpcRes.data.failed_count;
+    }
   }
 
   return {
     promoted_count: promotedCount,
     campaigns,
+    ...(staleExpiredCount !== undefined ? { stale_expired_count: staleExpiredCount } : {}),
+    ...(failedCount !== undefined ? { failed_count: failedCount } : {}),
   };
 }
 
