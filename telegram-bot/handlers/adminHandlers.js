@@ -1,6 +1,7 @@
-const { ADMIN_IDS } = require('../config');
+const { ADMIN_IDS, TMDB_TOKEN } = require('../config');
 const { searchMoviesAndTV, getDetails } = require('../tmdb');
-const { getDownloadConfig, upsertDownloadConfig, deleteDownloadConfig, listAllConfigs, getStats, getLiveStats, broadcastNotification } = require('../supabase');
+const { supabase, getDownloadConfig, upsertDownloadConfig, deleteDownloadConfig, listAllConfigs, getStats, getLiveStats, broadcastNotification } = require('../supabase');
+const { runFullZyanAudit, getZyanDashboardState, formatZyanTelegramReport } = require('../zyanAgent');
 const { buildSearchResultsKeyboard, buildPaginationKeyboard, buildConfirmKeyboard } = require('../utils/keyboard');
 
 /**
@@ -38,7 +39,9 @@ const registerAdminHandlers = (bot) => {
       `🔍 /searchadmin _query_ — Search TMDB to add/edit/delete\n` +
       `📢 /broadcast _query or id_ — Send push notification to all users\n` +
       `📋 /list — List all configured downloads\n` +
-      `📊 /stats — View live subscriber & platform analytics\n\n` +
+      `📊 /stats — View live subscriber & platform analytics\n` +
+      `🤖 /zyan — Check Agent Zyan health & open bug alerts\n` +
+      `🩺 /zyan\\_scan — Trigger full system health audit now\n\n` +
       `_All changes sync instantly with the website._`,
       { parse_mode: 'Markdown' }
     );
@@ -569,6 +572,48 @@ const registerAdminHandlers = (bot) => {
       default:
         conversations.delete(chatId);
         break;
+    }
+  });
+
+  // /zyan — View latest Agent Zyan health report
+  bot.onText(/^\/zyan(?:@\w+)?$/i, async (msg) => {
+    if (!adminGuard(bot, msg)) return;
+    const chatId = msg.chat.id;
+    try {
+      const state = await getZyanDashboardState(supabase);
+      await bot.sendMessage(chatId, formatZyanTelegramReport(state), { parse_mode: 'Markdown' });
+    } catch (err) {
+      await bot.sendMessage(chatId, `❌ Agent Zyan status error: ${err.message}`);
+    }
+  });
+
+  // /zyan_scan — Trigger full system health audit on demand
+  bot.onText(/^\/zyan_scan(?:@\w+)?$/i, async (msg) => {
+    if (!adminGuard(bot, msg)) return;
+    const chatId = msg.chat.id;
+    const statusMsg = await bot.sendMessage(chatId, '🤖 *Agent Zyan:* Running full system health scan...', {
+      parse_mode: 'Markdown'
+    });
+    try {
+      const report = await runFullZyanAudit({
+        supabase,
+        bot,
+        adminIds: ADMIN_IDS,
+        tmdbToken: TMDB_TOKEN,
+        triggeredBy: 'telegram',
+        autoHeal: true,
+        sendTelegramAlerts: false
+      });
+      await bot.editMessageText(formatZyanTelegramReport(report), {
+        chat_id: chatId,
+        message_id: statusMsg.message_id,
+        parse_mode: 'Markdown'
+      });
+    } catch (err) {
+      await bot.editMessageText(`❌ Agent Zyan scan failed: ${err.message}`, {
+        chat_id: chatId,
+        message_id: statusMsg.message_id
+      });
     }
   });
 };

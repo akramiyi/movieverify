@@ -1,7 +1,13 @@
 const TelegramBot = require('node-telegram-bot-api');
-const { TELEGRAM_BOT_TOKEN, ADMIN_IDS } = require('./config');
+const { TELEGRAM_BOT_TOKEN, ADMIN_IDS, TMDB_TOKEN } = require('./config');
 const { registerUserHandlers } = require('./handlers/userHandlers');
 const { registerAdminHandlers } = require('./handlers/adminHandlers');
+const {
+  authorizeAdminRequest,
+  runFullZyanAudit,
+  getZyanDashboardState,
+  executeZyanRecoveryAction,
+} = require('./zyanAgent');
 
 // Create bot instance with long-polling
 const bot = new TelegramBot(TELEGRAM_BOT_TOKEN, { polling: true });
@@ -498,66 +504,9 @@ app.get('/api/admin-verify', (req, res) => {
 // 2. target = 'users' (Today's releases email sent to all registered users)
 // ==============================================================================
 app.all(['/api/admin/daily-digest', '/api/admin/daily-digest/send'], async (req, res) => {
-  // 1. Authorize: Check Cron Secret or Admin HMAC Token
-  const cronSecret = process.env.CRON_SECRET || process.env.SITE_LOCK_KEY;
-  const authHeader = req.headers.authorization;
-  const providedCronHeader = req.headers['x-cron-secret'];
-
-  let isAuthorized = false;
-
-  // Option A: Machine-to-machine cron trigger via header or query
-  if (cronSecret) {
-    if (providedCronHeader && timingSafeCompare(providedCronHeader, cronSecret)) {
-      isAuthorized = true;
-    } else if (req.query.secret && timingSafeCompare(req.query.secret, cronSecret)) {
-      isAuthorized = true;
-    }
-  }
-
-  // Option B: Authenticated Admin via Bearer HMAC Token OR Supabase Auth Token
-  if (!isAuthorized && authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.split(' ')[1];
-
-    // B1: Try signed HMAC session token
-    const parts = token.split('.');
-    if (parts.length === 2) {
-      const [tokenData, signature] = parts;
-      const salt = process.env.ADMIN_HMAC_SALT || 'movieverify-hmac-salt-2026';
-      const expectedSignature = crypto.createHmac('sha256', salt).update(tokenData).digest('base64url');
-      if (timingSafeCompare(signature, expectedSignature)) {
-        try {
-          const payload = JSON.parse(Buffer.from(tokenData, 'base64url').toString('utf8'));
-          const nowSec = Math.floor(Date.now() / 1000);
-          if (payload.exp && payload.exp >= nowSec && payload.role === 'admin') {
-            isAuthorized = true;
-          }
-        } catch {}
-      }
-    }
-
-    // B2: Try Supabase JWT Bearer Token directly from Admin logged into Admin Panel
-    if (!isAuthorized && supabase) {
-      try {
-        const { data: { user }, error: userErr } = await supabase.auth.getUser(token);
-        if (!userErr && user) {
-          const adminEmails = (process.env.ADMIN_EMAIL || 'meakramiyi@gmail.com').split(',').map(e => e.trim().toLowerCase());
-          if (adminEmails.includes((user.email || '').toLowerCase())) {
-            isAuthorized = true;
-          } else {
-            // Also check admin_users table
-            const { data: adminRow } = await supabase.from('admin_users').select('user_id').eq('user_id', user.id).maybeSingle();
-            if (adminRow) {
-              isAuthorized = true;
-            }
-          }
-        }
-      } catch (tokenErr) {
-        console.warn('[BroadcastAuth] Error validating Supabase token:', tokenErr.message);
-      }
-    }
-  }
-
-  if (!isAuthorized) {
+  // 1. Authorize: Check Cron Secret, Admin HMAC Token, or Supabase Admin JWT
+  const authResult = await authorizeAdminRequest(req, supabase, { allowCron: true });
+  if (!authResult.authorized) {
     return res.status(401).json({
       error: 'Unauthorized: Admin HMAC session or valid x-cron-secret required.'
     });
@@ -1088,9 +1037,95 @@ async function autoPilotNotificationDispatch() {
   }
 }
 
+// ==============================================================================
+// Agent Zyan Watchdog API Endpoints (Admin-Authenticated) & 15-Min Autonomous Loop
+// ==============================================================================
+app.get('/api/admin/zyan/status', async (req, res) => {
+  try {
+    const authResult = await authorizeAdminRequest(req, supabase);
+    if (!authResult.authorized) {
+      return res.status(401).json({ error: 'Unauthorized: Admin credentials required.' });
+    }
+    const state = await getZyanDashboardState(supabase);
+    return res.json(state);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/zyan/scan', async (req, res) => {
+  try {
+    const authResult = await authorizeAdminRequest(req, supabase, { allowCron: true });
+    if (!authResult.authorized) {
+      return res.status(401).json({ error: 'Unauthorized: Admin credentials required.' });
+    }
+    const scanReport = await runFullZyanAudit({
+      supabase,
+      bot,
+      adminIds: ADMIN_IDS,
+      tmdbToken: TMDB_TOKEN,
+      triggeredBy: req.body?.triggered_by || 'admin_panel',
+      autoHeal: req.body?.auto_heal !== false,
+      sendTelegramAlerts: req.body?.alert_telegram === true,
+    });
+    const fullState = await getZyanDashboardState(supabase);
+    return res.json({ ...fullState, last_scan: scanReport });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/zyan/action', async (req, res) => {
+  try {
+    const authResult = await authorizeAdminRequest(req, supabase);
+    if (!authResult.authorized) {
+      return res.status(401).json({ error: 'Unauthorized: Admin credentials required.' });
+    }
+    const { action, incident_id: incidentId } = req.body || {};
+    if (!action || typeof action !== 'string') {
+      return res.status(400).json({ error: 'Action field is required.' });
+    }
+    const actionResult = await executeZyanRecoveryAction({
+      supabase,
+      action,
+      incidentId,
+      workerSecret: CRON_SECRET,
+    });
+    const fullState = await getZyanDashboardState(supabase);
+    return res.json({ ...fullState, action_result: actionResult });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+async function runZyanWatchdogLoop() {
+  try {
+    const report = await runFullZyanAudit({
+      supabase,
+      bot,
+      adminIds: ADMIN_IDS,
+      tmdbToken: TMDB_TOKEN,
+      triggeredBy: 'render_bot',
+      autoHeal: true,
+      sendTelegramAlerts: true,
+    });
+    if (report.open_critical_count > 0 || report.open_warning_count > 0) {
+      console.warn(
+        `[AgentZyan] Audit status=${report.overall_status} score=${report.health_score} critical=${report.open_critical_count} warning=${report.open_warning_count}`
+      );
+    }
+  } catch (err) {
+    console.error('[AgentZyan] Watchdog cycle failed:', err.message);
+  }
+}
+
 // Run 10 seconds after server startup, then recurring every 2 minutes continuously
 setTimeout(autoPilotNotificationDispatch, 10 * 1000);
 setInterval(autoPilotNotificationDispatch, 2 * 60 * 1000);
+
+// Agent Zyan Watchdog: first scan 30s after boot, then every 15 minutes continuously
+setTimeout(runZyanWatchdogLoop, 30 * 1000);
+setInterval(runZyanWatchdogLoop, 15 * 60 * 1000);
 
 app.listen(PORT, () => {
   console.log(`🌐 API Server running on port ${PORT} (Health Check, Payments & AutoPilot Dispatcher)`);

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Save, Trash2, Key, Lock, Film, AlertCircle, CheckCircle, ArrowLeft, LogOut, X, Clock, ExternalLink, RefreshCw, ShieldAlert, AlertTriangle, ArrowLeftRight, Calendar, RotateCcw, Database, BarChart3, FileText, Send, Sliders, Mail } from 'lucide-react';
+import { Search, Save, Trash2, Key, Lock, Film, AlertCircle, CheckCircle, ArrowLeft, LogOut, X, Clock, ExternalLink, RefreshCw, ShieldAlert, AlertTriangle, ArrowLeftRight, Calendar, RotateCcw, Database, BarChart3, FileText, Send, Sliders, Mail, Bot } from 'lucide-react';
 import { supabase } from '../data/supabaseClient';
 import { searchTMDB, fetchMovieOrTVById, activeLinks } from '../hooks/useTMDB';
 import ReportsPanel from './ReportsPanel';
 import AnalyticsDashboard from './AnalyticsDashboard';
 import CampaignManager from './CampaignManager';
 import EmailBroadcastManager from './EmailBroadcastManager';
+import ZyanAgentPanel from './ZyanAgentPanel';
 import { updateLockerPin, getActiveLockerHash } from '../utils/lockerSecurity';
 import { buildContentUpdateIdempotencyKey } from '../utils/notificationLinks';
 import useScrollLock from '../hooks/useScrollLock';
@@ -124,6 +125,29 @@ const AdminPanel = ({ onClose }) => {
   const [lockerPinConfirm, setLockerPinConfirm] = useState('');
   const [lockerSaving, setLockerSaving] = useState(false);
   const [lockerStatusMsg, setLockerStatusMsg] = useState(null);
+
+  // Agent Zyan Proactive Alert Badge State
+  const [zyanBadge, setZyanBadge] = useState({ status: 'healthy', critical: 0, warning: 0 });
+
+  const fetchZyanSummary = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('zyan_incidents')
+        .select('severity')
+        .eq('status', 'open');
+      if (!error && Array.isArray(data)) {
+        const critical = data.filter((r) => r.severity === 'critical').length;
+        const warning = data.filter((r) => r.severity === 'warning').length;
+        setZyanBadge({
+          status: critical > 0 ? 'critical' : warning > 0 ? 'warning' : 'healthy',
+          critical,
+          warning,
+        });
+      }
+    } catch {
+      // Silently ignore if table migration is not yet applied
+    }
+  };
 
   // Fetch all link configurations from Supabase
   const fetchCurrentLinks = async () => {
@@ -551,6 +575,7 @@ const AdminPanel = ({ onClose }) => {
             setIsLoggedIn(true);
             fetchCurrentLinks();
             fetchSiteLockStatus();
+            fetchZyanSummary();
 
             // Auto-load movie if opened directly from Admin Task Email (?tmdb_id=... or ?search=...)
             if (typeof window !== 'undefined') {
@@ -684,6 +709,7 @@ const AdminPanel = ({ onClose }) => {
         setIsLoggedIn(true);
         fetchCurrentLinks();
         fetchSiteLockStatus();
+        fetchZyanSummary();
       }
     } catch (err) {
       const msg = err?.message || '';
@@ -1374,6 +1400,31 @@ const AdminPanel = ({ onClose }) => {
             <BarChart3 className="w-3.5 h-3.5" />
             <span>Analytics</span>
           </button>
+          <button
+            onClick={() => setActiveTab(activeTab === 'zyan' ? 'manager' : 'zyan')}
+            className={`transition-all duration-200 text-xs font-bold px-3.5 py-1.5 sm:py-2 rounded-full flex items-center gap-1.5 focus:outline-none backdrop-blur-md cursor-pointer border whitespace-nowrap shrink-0 ${
+              activeTab === 'zyan'
+                ? 'bg-cyan-600 text-white border-cyan-400/60 shadow-[0_0_18px_rgba(6,182,212,0.5),inset_0_1px_0_rgba(255,255,255,0.3)] scale-[1.02]'
+                : zyanBadge.critical > 0
+                ? 'bg-red-950/60 hover:bg-red-900/60 text-red-200 border-red-500/60 animate-pulse'
+                : zyanBadge.warning > 0
+                ? 'bg-amber-950/50 hover:bg-amber-900/50 text-amber-200 border-amber-500/50'
+                : 'bg-white/[0.05] hover:bg-white/[0.12] text-cyan-300 hover:text-white border-white/[0.10]'
+            }`}
+            title="Agent Zyan 24/7 Proactive Bug Watchdog & System Health Monitor"
+          >
+            <Bot className="w-3.5 h-3.5" />
+            <span>🤖 Agent Zyan</span>
+            {(zyanBadge.critical > 0 || zyanBadge.warning > 0) && (
+              <span
+                className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
+                  zyanBadge.critical > 0 ? 'bg-red-500 text-white' : 'bg-amber-500 text-black'
+                }`}
+              >
+                {zyanBadge.critical + zyanBadge.warning}
+              </span>
+            )}
+          </button>
           <button 
             onClick={() => setActiveTab(activeTab === 'reports' ? 'manager' : 'reports')}
             className={`transition-all duration-200 text-xs font-bold px-3.5 py-1.5 sm:py-2 rounded-full flex items-center gap-1.5 focus:outline-none backdrop-blur-md cursor-pointer border whitespace-nowrap shrink-0 ${
@@ -1412,6 +1463,24 @@ const AdminPanel = ({ onClose }) => {
         </div>
 
         {/* Main Content Area */}
+        {zyanBadge.critical > 0 && activeTab !== 'zyan' && (
+          <div className="mb-5 rounded-2xl border border-red-500/50 bg-red-950/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 relative z-10">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-red-200 font-semibold">
+              <Bot className="w-4 h-4 text-red-400 shrink-0" />
+              <span>
+                Agent Zyan detected <strong>{zyanBadge.critical} critical</strong> system issue(s)
+                {zyanBadge.warning > 0 ? ` and ${zyanBadge.warning} warning(s)` : ''}. Fix now before users are impacted.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('zyan')}
+              className="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shrink-0 cursor-pointer"
+            >
+              Open Agent Zyan
+            </button>
+          </div>
+        )}
         <div className="flex flex-col md:flex-row gap-8 w-full relative z-10">
           {activeTab === 'email' ? (
             <div className="w-full flex-1">
@@ -1547,6 +1616,10 @@ const AdminPanel = ({ onClose }) => {
           ) : activeTab === 'analytics' ? (
             <div className="w-full flex-1">
               <AnalyticsDashboard />
+            </div>
+          ) : activeTab === 'zyan' ? (
+            <div className="w-full flex-1">
+              <ZyanAgentPanel onStatusChange={setZyanBadge} />
             </div>
           ) : (
             <>
