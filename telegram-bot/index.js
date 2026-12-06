@@ -2,6 +2,11 @@ const TelegramBot = require('node-telegram-bot-api');
 const { TELEGRAM_BOT_TOKEN, ADMIN_IDS, TMDB_TOKEN } = require('./config');
 const { registerUserHandlers } = require('./handlers/userHandlers');
 const { registerAdminHandlers } = require('./handlers/adminHandlers');
+const { getDetails } = require('./tmdb');
+const {
+  syncPendingTelegramReleaseAlerts,
+  parseExtraChannelIds,
+} = require('./telegramPosterNotifier');
 const {
   authorizeAdminRequest,
   runFullZyanAudit,
@@ -1026,8 +1031,10 @@ async function autoPilotNotificationDispatch() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      if (data.sent > 0 || data.promoted > 0) {
-        console.log(`[AutoPilot Dispatcher] Dispatched successfully: sent=${data.sent}, promoted=${data.promoted}`);
+      const promoted = data.promoted_campaigns ?? data.promoted ?? 0;
+      if (data.sent > 0 || promoted > 0) {
+        console.log(`[AutoPilot Dispatcher] Dispatched successfully: sent=${data.sent}, promoted=${promoted}`);
+        runTelegramPosterSync();
       }
     } else {
       console.warn(`[AutoPilot Dispatcher] Dispatch response HTTP ${res.status}:`, data.error || data.message || 'Check logs');
@@ -1119,9 +1126,40 @@ async function runZyanWatchdogLoop() {
   }
 }
 
+// Telegram Poster Notifier: Mirrors pushed/inbox movie & series releases to Telegram with posters
+let isTelegramPosterSyncRunning = false;
+async function runTelegramPosterSync() {
+  if (isTelegramPosterSyncRunning) return;
+  isTelegramPosterSyncRunning = true;
+  try {
+    const res = await syncPendingTelegramReleaseAlerts({
+      supabase,
+      bot,
+      adminIds: ADMIN_IDS,
+      extraChannelIds: parseExtraChannelIds(process.env),
+      tmdbLookupFn: getDetails,
+      publicSiteUrl: process.env.PUBLIC_SITE_URL || 'https://moviex.sbs',
+      lookbackMinutes: 30,
+    });
+    if (res.campaignsProcessed > 0) {
+      console.log(
+        `[TelegramPoster] Broadcast ${res.campaignsProcessed} release(s) to ${res.totalSent} chat(s)`
+      );
+    }
+  } catch (err) {
+    console.error('[TelegramPoster] Sync failed:', err.message);
+  } finally {
+    isTelegramPosterSyncRunning = false;
+  }
+}
+
 // Run 10 seconds after server startup, then recurring every 2 minutes continuously
 setTimeout(autoPilotNotificationDispatch, 10 * 1000);
 setInterval(autoPilotNotificationDispatch, 2 * 60 * 1000);
+
+// Sync release posters to Telegram 15s after boot, then every 60 seconds
+setTimeout(runTelegramPosterSync, 15 * 1000);
+setInterval(runTelegramPosterSync, 60 * 1000);
 
 // Agent Zyan Watchdog: first scan 30s after boot, then every 15 minutes continuously
 setTimeout(runZyanWatchdogLoop, 30 * 1000);

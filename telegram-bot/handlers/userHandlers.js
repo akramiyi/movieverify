@@ -1,5 +1,6 @@
 const { searchMoviesAndTV } = require('../tmdb');
-const { getDownloadConfig } = require('../supabase');
+const { supabase, getDownloadConfig } = require('../supabase');
+const { upsertTelegramSubscriber } = require('../telegramPosterNotifier');
 const { buildSearchResultsKeyboard, buildDownloadButtons, buildSeasonsKeyboard } = require('../utils/keyboard');
 
 /**
@@ -8,26 +9,51 @@ const { buildSearchResultsKeyboard, buildDownloadButtons, buildSeasonsKeyboard }
  */
 const registerUserHandlers = (bot) => {
 
-  // /start — Welcome message
-  bot.onText(/\/start/, (msg) => {
+  // /start — Welcome message & subscribe user to release poster alerts
+  bot.onText(/\/start/, async (msg) => {
     const name = msg.from.first_name || 'there';
+    await upsertTelegramSubscriber({ supabase, msg, forceSubscribe: true });
     bot.sendMessage(msg.chat.id, 
       `🎬 *Welcome to MovieVerify Bot, ${name}!*\n\n` +
-      `I can help you find movies and check download availability.\n\n` +
+      `I can help you find movies, check download availability, and send instant new movie & web-series release posters right here.\n\n` +
       `*Commands:*\n` +
       `🔍 /search _movie name_ — Search for a movie or TV show\n` +
+      `🔔 /notify _on | off_ — Enable or mute release poster alerts\n` +
       `ℹ️ /help — Show this help message\n\n` +
       `Try: \`/search Jawan\``,
       { parse_mode: 'Markdown' }
     );
   });
 
+  // /notify [on|off] — Toggle movie & web series release poster alerts
+  bot.onText(/^\/notify(?:\s+(on|off))?/i, async (msg, match) => {
+    const mode = match[1]?.toLowerCase();
+    if (!mode) {
+      return bot.sendMessage(
+        msg.chat.id,
+        '🔔 Choose alert setting:\n`/notify on` — Get release posters\n`/notify off` — Mute alerts',
+        { parse_mode: 'Markdown' }
+      );
+    }
+    const enable = mode === 'on';
+    await upsertTelegramSubscriber({ supabase, msg, forceSubscribe: enable });
+    return bot.sendMessage(
+      msg.chat.id,
+      enable
+        ? '🔔 *MovieVerify Poster Alerts Enabled!*\nNew movie & web-series notifications with posters will arrive here automatically.'
+        : '🔕 *Release Poster Alerts Muted.*\nSend `/notify on` anytime to re-enable.',
+      { parse_mode: 'Markdown' }
+    );
+  });
+
   // /help
-  bot.onText(/\/help/, (msg) => {
+  bot.onText(/\/help/, async (msg) => {
+    await upsertTelegramSubscriber({ supabase, msg });
     bot.sendMessage(msg.chat.id,
       `🎬 *MovieVerify Bot — Help*\n\n` +
       `*User Commands:*\n` +
       `🔍 /search _query_ — Search movies & TV shows\n` +
+      `🔔 /notify _on | off_ — Enable or mute release poster alerts\n` +
       `ℹ️ /help — Show this message\n\n` +
       `When you search, I'll show matching results from TMDB.\n` +
       `Select a result to check if download links are available.\n\n` +
@@ -39,6 +65,7 @@ const registerUserHandlers = (bot) => {
   // /search <query>
   bot.onText(/\/search(?:\s+(.+))?/, async (msg, match) => {
     const chatId = msg.chat.id;
+    await upsertTelegramSubscriber({ supabase, msg });
     const query = match[1] ? match[1].trim() : '';
 
     if (!query) {
@@ -242,6 +269,36 @@ const registerUserHandlers = (bot) => {
       bot.editMessageText('❌ Error loading season data.', {
         chat_id: chatId, message_id: messageId
       });
+    }
+  });
+
+  // Callback: tg_alerts:<on|off>
+  bot.on('callback_query', async (callbackQuery) => {
+    const data = callbackQuery.data || '';
+    if (!data.startsWith('tg_alerts:')) return;
+
+    const enable = data.endsWith(':on');
+    await upsertTelegramSubscriber({
+      supabase,
+      msg: {
+        chat: callbackQuery.message?.chat || { id: callbackQuery.from.id, type: 'private' },
+        from: callbackQuery.from,
+      },
+      forceSubscribe: enable,
+    });
+
+    await bot.answerCallbackQuery(callbackQuery.id, {
+      text: enable ? '🔔 Release alerts enabled!' : '🔕 Release alerts muted!',
+    });
+
+    if (callbackQuery.message?.chat?.id) {
+      await bot.sendMessage(
+        callbackQuery.message.chat.id,
+        enable
+          ? '🔔 Release poster alerts re-enabled! Send `/notify off` anytime to mute.'
+          : '🔕 Release poster alerts muted! Send `/notify on` anytime to re-enable.',
+        { parse_mode: 'Markdown' }
+      );
     }
   });
 };

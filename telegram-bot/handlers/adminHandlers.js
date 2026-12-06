@@ -2,6 +2,7 @@ const { ADMIN_IDS, TMDB_TOKEN } = require('../config');
 const { searchMoviesAndTV, getDetails } = require('../tmdb');
 const { supabase, getDownloadConfig, upsertDownloadConfig, deleteDownloadConfig, listAllConfigs, getStats, getLiveStats, broadcastNotification } = require('../supabase');
 const { runFullZyanAudit, getZyanDashboardState, formatZyanTelegramReport } = require('../zyanAgent');
+const { resolveCampaignPosterUrl, formatReleasePosterCaption, buildAbsoluteActionUrl, sendCampaignPosterToChat } = require('../telegramPosterNotifier');
 const { buildSearchResultsKeyboard, buildPaginationKeyboard, buildConfirmKeyboard } = require('../utils/keyboard');
 
 /**
@@ -41,7 +42,8 @@ const registerAdminHandlers = (bot) => {
       `📋 /list — List all configured downloads\n` +
       `📊 /stats — View live subscriber & platform analytics\n` +
       `🤖 /zyan — Check Agent Zyan health & open bug alerts\n` +
-      `🩺 /zyan\\_scan — Trigger full system health audit now\n\n` +
+      `🩺 /zyan\\_scan — Trigger full system health audit now\n` +
+      `🖼️ /tg\\_test — Preview latest movie poster notification in Telegram\n\n` +
       `_All changes sync instantly with the website._`,
       { parse_mode: 'Markdown' }
     );
@@ -614,6 +616,50 @@ const registerAdminHandlers = (bot) => {
         chat_id: chatId,
         message_id: statusMsg.message_id
       });
+    }
+  });
+
+  // /tg_test — Preview latest release poster notification to Admin chat
+  bot.onText(/^\/tg_test(?:@\w+)?$/i, async (msg) => {
+    if (!adminGuard(bot, msg)) return;
+    const chatId = msg.chat.id;
+    try {
+      const { data: camp, error } = await supabase
+        .from('notification_campaigns')
+        .select('id, title, body, category, action_url, image_url, target_criteria')
+        .in('status', ['completed', 'queued'])
+        .in('category', ['movie_release', 'content_update', 'new_release'])
+        .order('sent_at', { ascending: false, nullsFirst: false })
+        .limit(5);
+
+      if (error) throw new Error(error.message);
+      const latestRelease = (camp || []).find(
+        (c) => String(c?.target_criteria?.channel || '').toLowerCase() !== 'email'
+      );
+
+      if (!latestRelease) {
+        return bot.sendMessage(chatId, '⚠️ No recent movie/series campaign found to preview.');
+      }
+
+      const posterUrl = await resolveCampaignPosterUrl(latestRelease, getDetails);
+      const caption = formatReleasePosterCaption(latestRelease);
+      const actionUrl = buildAbsoluteActionUrl(latestRelease.action_url);
+
+      const sent = await sendCampaignPosterToChat({
+        bot,
+        supabase,
+        chatId,
+        caption,
+        posterUrl,
+        actionUrl,
+        showMuteButton: false
+      });
+
+      if (!sent.ok) {
+        return bot.sendMessage(chatId, `❌ Preview failed: ${sent.error}`);
+      }
+    } catch (err) {
+      await bot.sendMessage(chatId, `❌ /tg_test failed: ${err.message}`);
     }
   });
 };
