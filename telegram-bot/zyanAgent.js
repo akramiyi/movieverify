@@ -494,35 +494,80 @@ async function getZyanDashboardState(supabase) {
   };
 }
 
+async function postVercelNotificationDispatch({
+  payload = { batch_size: 50, sweep_expired: true },
+  vercelOrigin = process.env.VERCEL_APP_ORIGIN || DEFAULT_VERCEL_ORIGIN,
+  env = process.env,
+  fetchImpl = fetch,
+} = {}) {
+  const candidates = Array.from(
+    new Set(
+      [env.INTERNAL_WORKER_SECRET, env.CRON_SECRET, env.SUPABASE_SERVICE_ROLE_KEY]
+        .map((s) => (typeof s === 'string' ? s.trim() : ''))
+        .filter(Boolean)
+    )
+  );
+
+  if (candidates.length === 0) {
+    throw new Error('Missing worker secret for dispatch trigger');
+  }
+
+  let lastStatus = 500;
+  let lastBody = {};
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const secret = candidates[i];
+    const res = await fetchImpl(`${vercelOrigin}/api/notifications/dispatch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-worker-secret': secret,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(25000),
+    });
+
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) {
+      return { ok: true, status: res.status, body };
+    }
+
+    lastStatus = res.status;
+    lastBody = body;
+
+    // Only retry next candidate secret when authorization fails (401)
+    if (res.status !== 401) {
+      break;
+    }
+  }
+
+  return { ok: false, status: lastStatus, body: lastBody };
+}
+
 async function executeZyanRecoveryAction({
   supabase,
   action,
   incidentId = null,
   vercelOrigin = process.env.VERCEL_APP_ORIGIN || DEFAULT_VERCEL_ORIGIN,
-  workerSecret = process.env.INTERNAL_WORKER_SECRET || process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY,
+  env = process.env,
   fetchImpl = fetch,
 }) {
   if (!supabase) throw new Error('Supabase client unavailable');
 
   if (action === 'trigger_dispatch') {
-    if (!workerSecret) {
-      throw new Error('Missing worker secret for dispatch recovery trigger');
-    }
-    const res = await fetchImpl(`${vercelOrigin}/api/notifications/dispatch`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-worker-secret': workerSecret,
-      },
-      body: JSON.stringify({ batch_size: 50, sweep_expired: true }),
-      signal: AbortSignal.timeout(25000),
+    const dispatchRes = await postVercelNotificationDispatch({
+      payload: { batch_size: 50, sweep_expired: true },
+      vercelOrigin,
+      env,
+      fetchImpl,
     });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(body.error || body.message || `Dispatch returned HTTP ${res.status}`);
+    if (!dispatchRes.ok) {
+      throw new Error(
+        dispatchRes.body?.error || dispatchRes.body?.message || `Dispatch returned HTTP ${dispatchRes.status}`
+      );
     }
     await supabase.rpc('run_zyan_database_audit', { p_triggered_by: 'admin_heal', p_auto_heal: false });
-    return { success: true, action, dispatch: body };
+    return { success: true, action, dispatch: dispatchRes.body };
   }
 
   const { data, error } = await supabase.rpc('resolve_zyan_incident_or_heal', {
@@ -572,6 +617,7 @@ function formatZyanTelegramReport(stateOrScan) {
 
 module.exports = {
   authorizeAdminRequest,
+  postVercelNotificationDispatch,
   probeEndpoint,
   probeSampleDownloadUrls,
   dispatchZyanTelegramAlerts,

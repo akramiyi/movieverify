@@ -1,5 +1,6 @@
 const { createClient } = require('@supabase/supabase-js');
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = require('./config');
+const { postVercelNotificationDispatch } = require('./zyanAgent');
 
 // Service Role client — bypasses RLS (server-side only, NEVER expose)
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
@@ -223,26 +224,16 @@ const broadcastNotification = async ({ title, body, tmdbId, mediaType, imageUrl 
     const totalRecipients = data?.total_recipients || 0;
     const totalDeliveries = data?.push_deliveries || data?.total_deliveries || 0;
 
-    // 2. Trigger instant dispatch cycle on Vercel
-    const workerSecret = process.env.INTERNAL_WORKER_SECRET || process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+    // 2. Trigger instant dispatch cycle on Vercel (tries all configured secrets safely)
     let dispatchSuccess = false;
-
-    if (workerSecret) {
-      try {
-        const dispatchRes = await fetch('https://movieverify.vercel.app/api/notifications/dispatch', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-worker-secret': workerSecret
-          },
-          body: JSON.stringify({ batch_size: 500 })
-        });
-        const resData = await dispatchRes.json().catch(() => ({}));
-        console.log('[Broadcast] Dispatch response status:', dispatchRes.status, resData);
-        dispatchSuccess = dispatchRes.ok;
-      } catch (dispErr) {
-        console.warn('[Broadcast] Dispatch trigger warning:', dispErr.message);
-      }
+    try {
+      const dispatchRes = await postVercelNotificationDispatch({
+        payload: { batch_size: 500 },
+      });
+      console.log('[Broadcast] Dispatch response status:', dispatchRes.status, dispatchRes.body);
+      dispatchSuccess = dispatchRes.ok;
+    } catch (dispErr) {
+      console.warn('[Broadcast] Dispatch trigger warning:', dispErr.message);
     }
 
     return {

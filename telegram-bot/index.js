@@ -9,6 +9,7 @@ const {
 } = require('./telegramPosterNotifier');
 const {
   authorizeAdminRequest,
+  postVercelNotificationDispatch,
   runFullZyanAudit,
   getZyanDashboardState,
   executeZyanRecoveryAction,
@@ -1016,28 +1017,23 @@ app.get('/api/admin/links/health-check', async (req, res) => {
 
 // Auto-Pilot Dispatcher: Autonomous background heartbeat running inside 24/7 Render instance.
 // Triggers /api/notifications/dispatch every 2 minutes so push notifications NEVER rely on external crons or manual clicks.
-const CRON_SECRET = process.env.INTERNAL_WORKER_SECRET || process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
-
 async function autoPilotNotificationDispatch() {
   try {
-    const targetUrl = `https://movieverify.vercel.app/api/notifications/dispatch?secret=${encodeURIComponent(CRON_SECRET)}`;
-    const res = await fetch(targetUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-worker-secret': CRON_SECRET
-      },
-      body: JSON.stringify({ batch_size: 50, sweep_expired: true })
+    const dispatchRes = await postVercelNotificationDispatch({
+      payload: { batch_size: 50, sweep_expired: true },
     });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
+    const data = dispatchRes.body || {};
+    if (dispatchRes.ok) {
       const promoted = data.promoted_campaigns ?? data.promoted ?? 0;
       if (data.sent > 0 || promoted > 0) {
         console.log(`[AutoPilot Dispatcher] Dispatched successfully: sent=${data.sent}, promoted=${promoted}`);
         runTelegramPosterSync();
       }
     } else {
-      console.warn(`[AutoPilot Dispatcher] Dispatch response HTTP ${res.status}:`, data.error || data.message || 'Check logs');
+      console.warn(
+        `[AutoPilot Dispatcher] Dispatch response HTTP ${dispatchRes.status}:`,
+        data.error || data.message || 'Check logs'
+      );
     }
   } catch (err) {
     console.error('[AutoPilot Dispatcher] Heartbeat failed:', err.message);
@@ -1096,7 +1092,6 @@ app.post('/api/admin/zyan/action', async (req, res) => {
       supabase,
       action,
       incidentId,
-      workerSecret: CRON_SECRET,
     });
     const fullState = await getZyanDashboardState(supabase);
     return res.json({ ...fullState, action_result: actionResult });

@@ -302,13 +302,21 @@ test('Agent Zyan: executeZyanRecoveryAction & SQL migration enforce admin/servic
     params: { p_action: 'resolve', p_incident_id: 'inc-uuid-1' },
   });
 
+  const seenSecrets = [];
   await executeZyanRecoveryAction({
     supabase: mockSupabase,
     action: 'trigger_dispatch',
-    workerSecret: 'secret-1',
+    env: { CRON_SECRET: 'stale-cron', SUPABASE_SERVICE_ROLE_KEY: 'valid-srk' },
     vercelOrigin: 'https://movieverify.vercel.app',
-    fetchImpl: async () => new Response(JSON.stringify({ success: true, sent: 1 }), { status: 200 }),
+    fetchImpl: async (_url, init) => {
+      seenSecrets.push(init.headers['x-worker-secret']);
+      if (init.headers['x-worker-secret'] === 'stale-cron') {
+        return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+      }
+      return new Response(JSON.stringify({ success: true, sent: 1 }), { status: 200 });
+    },
   });
+  assert.deepEqual(seenSecrets, ['stale-cron', 'valid-srk']);
   assert.equal(rpcCalls[1].fnName, 'run_zyan_database_audit');
 
   // Verify SQL migration & AdminPanel wiring invariants
