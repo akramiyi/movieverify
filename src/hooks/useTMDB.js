@@ -472,17 +472,25 @@ const getInitialTMDBData = () => {
   };
 };
 
-// Fetch top/trending Pakistani & Turkish dramas from TMDB with automatic time-based rotation
+// Fetch latest & currently trending Pakistani & Turkish dramas from TMDB with automatic time-based rotation
 export const fetchTrendingPakTurkishDramas = async () => {
   try {
+    const now = new Date();
+    const formatYMD = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = formatYMD(now);
+    const sixMonthsAgo = formatYMD(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 180));
+
     const slot = Math.floor(Date.now() / (6 * 60 * 60 * 1000)); // Rotates every 6 hours
     const page = (slot % 2) + 1;
-    const sortBy = slot % 3 === 0 ? 'vote_average.desc' : 'popularity.desc';
-    const extraFilter = sortBy === 'vote_average.desc' ? '&vote_count.gte=25' : '';
 
     const [pkRes, trRes] = await Promise.all([
-      fetchTMDB(`/discover/tv?with_origin_country=PK&without_genres=10763,10764,10767&sort_by=${sortBy}${extraFilter}&page=${page}`),
-      fetchTMDB(`/discover/tv?with_origin_country=TR&without_genres=10763,10764,10767&sort_by=${sortBy}${extraFilter}&page=${page}`)
+      fetchTMDB(
+        `/discover/tv?with_origin_country=PK&air_date.gte=${sixMonthsAgo}&air_date.lte=${today}&without_genres=10763,10764,10767&sort_by=popularity.desc&page=${page}`
+      ),
+      fetchTMDB(
+        `/discover/tv?with_origin_country=TR&air_date.gte=${sixMonthsAgo}&air_date.lte=${today}&without_genres=10763,10764,10767&sort_by=popularity.desc&page=${page}`
+      )
     ]);
 
     const pkList = (pkRes?.results || [])
