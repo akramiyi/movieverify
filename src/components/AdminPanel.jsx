@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Save, Trash2, Key, Lock, Film, AlertCircle, CheckCircle, ArrowLeft, LogOut, X, Clock, ExternalLink, RefreshCw, ShieldAlert, AlertTriangle, ArrowLeftRight, Calendar, RotateCcw, Database, BarChart3, FileText, Send, Sliders, Mail, Bot } from 'lucide-react';
+import { Search, Save, Trash2, Key, Lock, Film, AlertCircle, CheckCircle, CheckCircle2, Loader2, ArrowLeft, LogOut, X, Clock, ExternalLink, RefreshCw, ShieldAlert, AlertTriangle, ArrowLeftRight, Calendar, RotateCcw, Database, BarChart3, FileText, Send, Sliders, Mail, Bot } from 'lucide-react';
 import { supabase } from '../data/supabaseClient';
 import { searchTMDB, fetchMovieOrTVById, activeLinks } from '../hooks/useTMDB';
 import ReportsPanel from './ReportsPanel';
@@ -101,6 +101,8 @@ const AdminPanel = ({ onClose }) => {
   const [link720, setLink720] = useState('');
   const [link1080, setLink1080] = useState('');
   const [descriptionVal, setDescriptionVal] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
   
   // Seasons Data for TV Shows
   const [seasonsData, setSeasonsData] = useState([]);
@@ -829,8 +831,10 @@ const AdminPanel = ({ onClose }) => {
   // Save/Upsert links to Supabase
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!selectedMovie) return;
+    if (!selectedMovie || isSaving) return;
 
+    setIsSaving(true);
+    setSaveSuccess(false);
     setActionStatus({ type: '', message: '' });
 
     const cleanId = String(selectedMovie.id);
@@ -1017,6 +1021,8 @@ const AdminPanel = ({ onClose }) => {
         }
       }
 
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2500);
       setSelectedMovie(null);
       setLink480('');
       setLink720('');
@@ -1034,6 +1040,8 @@ const AdminPanel = ({ onClose }) => {
         type: 'error', 
         message: `DB Error: ${err?.message || err?.code || 'Failed to update links'}` 
       });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -1968,14 +1976,40 @@ const AdminPanel = ({ onClose }) => {
               <div className="flex gap-2">
                 <button 
                   type="submit"
-                  className="flex-1 py-3 bg-[#E50914] hover:bg-[#b80710] text-white rounded font-bold transition text-sm flex items-center justify-center gap-2 focus:outline-none"
+                  disabled={isSaving}
+                  className={`relative overflow-hidden flex-1 py-3 rounded-xl font-bold transition-all duration-300 text-sm flex items-center justify-center gap-2 focus:outline-none cursor-pointer shadow-lg ${
+                    saveSuccess
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30 ring-2 ring-emerald-400/50 scale-[1.01]'
+                      : isSaving
+                      ? 'bg-[#E50914]/85 text-white shadow-[#E50914]/25 cursor-wait'
+                      : 'bg-gradient-to-r from-[#E50914] to-[#b80710] hover:from-[#ff1f2d] hover:to-[#d10812] text-white shadow-[#E50914]/30 active:scale-[0.98]'
+                  }`}
                 >
-                  <Save className="w-4 h-4" /> Save Configuration
+                  {isSaving && (
+                    <span className="absolute inset-0 -translate-x-full animate-[shimmer_1.4s_infinite] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
+                  )}
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Saving & Sending Alerts...</span>
+                    </>
+                  ) : saveSuccess ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 animate-bounce" />
+                      <span>Saved & Published!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      <span>Save Configuration</span>
+                    </>
+                  )}
                 </button>
                 <button 
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setSelectedMovie(null)}
-                  className="py-3 px-6 bg-white/10 hover:bg-white/20 text-white rounded font-bold transition text-sm focus:outline-none"
+                  className="py-3 px-6 bg-white/10 hover:bg-white/20 text-white rounded-xl font-bold transition text-sm focus:outline-none disabled:opacity-50 cursor-pointer"
                 >
                   Cancel
                 </button>

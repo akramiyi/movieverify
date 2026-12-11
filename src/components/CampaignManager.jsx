@@ -1985,14 +1985,17 @@ export default function CampaignManager({ initialView = 'form' }) {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className={`w-full font-bold py-3.5 px-6 rounded-xl transition-all duration-300 flex items-center justify-center gap-2.5 shadow-lg disabled:opacity-70 cursor-pointer ${
+                    className={`relative overflow-hidden w-full font-bold py-3.5 px-6 rounded-xl transition-all duration-300 flex items-center justify-center gap-2.5 shadow-lg disabled:opacity-80 cursor-pointer ${
                       isLaunchSuccess
                         ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30 ring-2 ring-emerald-400/50 scale-[1.01]'
                         : isSubmitting
-                        ? 'bg-[#E50914]/85 text-white shadow-[#E50914]/20 cursor-wait'
-                        : 'bg-[#E50914] hover:bg-[#b80710] text-white shadow-[#E50914]/25 hover:shadow-[#E50914]/40 active:scale-[0.99]'
+                        ? 'bg-[#E50914]/85 text-white shadow-[#E50914]/25 cursor-wait'
+                        : 'bg-gradient-to-r from-[#E50914] to-[#b80710] hover:from-[#ff1f2d] hover:to-[#d10812] text-white shadow-[#E50914]/25 hover:shadow-[#E50914]/40 active:scale-[0.99]'
                     }`}
                   >
+                    {isSubmitting && (
+                      <span className="absolute inset-0 -translate-x-full animate-[shimmer_1.4s_infinite] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
+                    )}
                     {isSubmitting ? (
                       <>
                         <Loader2 className="w-5 h-5 animate-spin text-white" />
