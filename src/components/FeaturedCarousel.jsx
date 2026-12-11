@@ -49,6 +49,12 @@ const FeaturedCarousel = ({
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
   const pauseTimeoutRef = useRef(null);
+  const iframeRef = useRef(null);
+  const isMutedRef = useRef(isMuted);
+
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
 
   const totalMovies = movies && Array.isArray(movies) ? movies.length : 0;
   const safeIndex = totalMovies > 0 ? (currentIndex % totalMovies) : 0;
@@ -79,6 +85,63 @@ const FeaturedCarousel = ({
   useEffect(() => {
     setVideoReady(false);
   }, [safeIndex]);
+
+  // Listen to YouTube IFrame API messages so the video is only visible while actively playing (playerState === 1),
+  // hiding any center pause/replay bezel overlay if YouTube pauses, buffers, or ends.
+  useEffect(() => {
+    const handleMessage = (event) => {
+      if (!event.origin || !event.origin.includes('youtube')) return;
+      let data = event.data;
+      if (typeof data === 'string') {
+        try {
+          data = JSON.parse(data);
+        } catch {
+          return;
+        }
+      }
+      if (!data || typeof data !== 'object') return;
+
+      const sendCmd = (func) => {
+        try {
+          iframeRef.current?.contentWindow?.postMessage(
+            JSON.stringify({ event: 'command', func, args: [] }),
+            '*'
+          );
+        } catch {}
+      };
+
+      if (data.event === 'onReady') {
+        sendCmd(isMutedRef.current ? 'mute' : 'unMute');
+      }
+
+      const playerState =
+        data.event === 'onStateChange'
+          ? data.info
+          : data.event === 'infoDelivery'
+            ? data.info?.playerState
+            : undefined;
+
+      if (playerState === 1) {
+        setVideoReady(true);
+      } else if (playerState === 2 || playerState === 0) {
+        setVideoReady(false);
+        sendCmd('playVideo');
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
+
+  // Toggle mute/unmute via postMessage without reloading the iframe
+  useEffect(() => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func: isMuted ? 'mute' : 'unMute', args: [] }),
+        '*'
+      );
+    } catch {}
+  }, [isMuted]);
 
   // Keep index within bounds
   useEffect(() => {
@@ -254,20 +317,23 @@ const FeaturedCarousel = ({
           {currentTrailerKey && (
             <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none">
               <iframe
+                ref={iframeRef}
                 id={`hero-bg-iframe-${safeIndex}`}
                 key={`bg-video-${safeIndex}-${currentTrailerKey}`}
-                src={`https://www.youtube-nocookie.com/embed/${currentTrailerKey}?autoplay=1&mute=${isMuted ? 1 : 0}&loop=1&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=${typeof window !== 'undefined' ? window.location.origin : ''}`}
+                src={`https://www.youtube-nocookie.com/embed/${currentTrailerKey}?autoplay=1&mute=1&loop=1&playlist=${currentTrailerKey}&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=${typeof window !== 'undefined' ? window.location.origin : ''}`}
                 title="Cinematic Background Video"
                 loading="eager"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 tabIndex="-1"
                 aria-hidden="true"
                 onLoad={(e) => {
-                  setVideoReady(true);
-                  // Ensure autoplay starts without pause overlay
                   try {
                     e.target.contentWindow?.postMessage(
-                      JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+                      JSON.stringify({
+                        event: 'listening',
+                        id: `hero-bg-iframe-${safeIndex}`,
+                        channel: 'widget',
+                      }),
                       '*'
                     );
                   } catch {}

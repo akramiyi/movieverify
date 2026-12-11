@@ -338,7 +338,7 @@ app.get('/api/tmdb/*path', async (req, res) => {
     const headers = {
       'Accept': 'application/json'
     };
-    
+
     // Inject server bearer token (from TMDB_TOKEN or fallback to client auth header if present)
     const serverToken = process.env.TMDB_TOKEN || process.env.VITE_TMDB_TOKEN;
     if (serverToken) {
@@ -594,7 +594,7 @@ app.all(['/api/admin/daily-digest', '/api/admin/daily-digest/send'], async (req,
               if (r.email && !recipientEmails.includes(r.email)) recipientEmails.push(r.email);
             });
           }
-        } catch {}
+        } catch { }
       }
     }
 
@@ -641,7 +641,7 @@ app.all(['/api/admin/daily-digest', '/api/admin/daily-digest/send'], async (req,
             if (link.title) configuredLinkMap.set(String(link.title).trim().toLowerCase(), statusObj);
           });
         }
-      } catch {}
+      } catch { }
     }
 
     if (targetAudience === 'admin') {
@@ -691,7 +691,7 @@ app.all(['/api/admin/daily-digest', '/api/admin/daily-digest/send'], async (req,
           const todayData = await todayRes.json();
           moviesList = (todayData.results || []).filter(m => m.poster_path && m.overview).slice(0, 8);
         }
-      } catch {}
+      } catch { }
 
       // If today's list is light, blend with top trending daily
       if (moviesList.length < 5) {
@@ -709,7 +709,7 @@ app.all(['/api/admin/daily-digest', '/api/admin/daily-digest/send'], async (req,
               }
             });
           }
-        } catch {}
+        } catch { }
       }
     }
 
@@ -738,8 +738,8 @@ app.all(['/api/admin/daily-digest', '/api/admin/daily-digest/send'], async (req,
       const adminEditLink = `https://moviex.sbs/admin?tmdb_id=${m.id}&type=${mType}&title=${encodeURIComponent(title)}`;
 
       // Check link status by tmdb_id, compound id, or title
-      const linkStatus = configuredLinkMap.get(String(m.id)) 
-        || configuredLinkMap.get(`${m.id}-${mType}`) 
+      const linkStatus = configuredLinkMap.get(String(m.id))
+        || configuredLinkMap.get(`${m.id}-${mType}`)
         || configuredLinkMap.get(title.trim().toLowerCase());
       const hasLinks = linkStatus?.hasAny;
 
@@ -764,10 +764,10 @@ app.all(['/api/admin/daily-digest', '/api/admin/daily-digest/send'], async (req,
                 ${isTv ? '📺 Web Series' : '🎬 Popular Trending'}
               </span>
               ${targetAudience === 'admin' ? (
-                hasLinks 
-                  ? `<span style="background: #064e3b; border: 1px solid #10b981; color: #a7f3d0; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 12px;">✅ Link Configured</span>`
-                  : `<span style="background: #7f1d1d; border: 1px solid #ef4444; color: #fecaca; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 12px;">⚠️ Link Missing (Action Required)</span>`
-              ) : ''}
+          hasLinks
+            ? `<span style="background: #064e3b; border: 1px solid #10b981; color: #a7f3d0; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 12px;">✅ Link Configured</span>`
+            : `<span style="background: #7f1d1d; border: 1px solid #ef4444; color: #fecaca; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 12px;">⚠️ Link Missing (Action Required)</span>`
+        ) : ''}
             </div>
             <p style="font-size: 12px; color: #b0b0c0; line-height: 1.45; margin: 0 0 10px 0;">
               ${m.overview ? (m.overview.length > 180 ? m.overview.slice(0, 180) + '...' : m.overview) : 'Fresh premiere now streaming. Watch official trailer and high-speed links directly on MovieVerify.'}
