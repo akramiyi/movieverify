@@ -1175,8 +1175,12 @@ const FALLBACK_UPCOMING_RADAR = [
 
 // Auto-Scanner: Fetch upcoming South, Bollywood, Hollywood movies, and Web Series releases from TMDB
 export const fetchUpcomingReleases = async () => {
-  const today = new Date().toISOString().split('T')[0];
-  const ninetyDaysFromNow = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const nowLocal = new Date();
+  const formatLocalYMD = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = formatLocalYMD(nowLocal);
+  const tomorrowLocal = formatLocalYMD(new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate() + 1));
+  const ninetyDaysFromNow = formatLocalYMD(new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate() + 90));
 
   const queries = [
     // 1. South Indian Movies (Telugu, Tamil, Malayalam, Kannada)
@@ -1404,6 +1408,80 @@ export const fetchUpcomingReleases = async () => {
         );
       }
     }
+
+    // Targeted queries for Tomorrow's exact date so Tomorrow's Releases tab is always populated
+    const mapLangMeta = (lang, isTvType) => {
+      if (['te', 'ta', 'ml', 'kn'].includes(lang)) {
+        return isTvType
+          ? { category: 'south_series', industry: 'South Series' }
+          : { category: 'south_movie', industry: 'South Indian' };
+      }
+      if (lang === 'hi') {
+        return isTvType
+          ? { category: 'hindi_series', industry: 'Hindi Web Series' }
+          : { category: 'bollywood_movie', industry: 'Bollywood' };
+      }
+      if (lang === 'pa') return { category: 'punjabi_movie', industry: 'Pollywood' };
+      if (lang === 'ko') return { category: 'korean_drama', industry: 'Korean Dramas' };
+      if (lang === 'tr' || lang === 'ur') return { category: 'turkish_pakistani_drama', industry: 'Turkish & Pakistani' };
+      if (lang === 'ja') return { category: 'anime_series', industry: 'Anime' };
+      return isTvType
+        ? { category: 'hollywood_series', industry: 'Hollywood Series' }
+        : { category: 'hollywood_movie', industry: 'Hollywood' };
+    };
+
+    promises.push(
+      (async () => {
+        try {
+          const res = await fetchTMDB(
+            `/discover/movie?primary_release_date.gte=${tomorrowLocal}&primary_release_date.lte=${tomorrowLocal}&sort_by=popularity.desc&page=1`
+          );
+          return (res?.results || [])
+            .filter((item) => item.poster_path)
+            .slice(0, 12)
+            .map((item) => {
+              const lang = item.original_language || 'en';
+              const meta = mapLangMeta(lang, false);
+              return {
+                ...item,
+                release_date: item.release_date || tomorrowLocal,
+                original_lang_code: lang,
+                release_category: meta.category,
+                industry_name: meta.industry,
+                resolved_media_type: 'movie',
+              };
+            });
+        } catch {
+          return [];
+        }
+      })(),
+      (async () => {
+        try {
+          const res = await fetchTMDB(
+            `/discover/tv?first_air_date.gte=${tomorrowLocal}&first_air_date.lte=${tomorrowLocal}&without_genres=10766,10767,10763,10764&sort_by=popularity.desc&page=1`
+          );
+          return (res?.results || [])
+            .filter((item) => item.poster_path)
+            .slice(0, 12)
+            .map((item) => {
+              const lang = item.original_language || 'en';
+              const meta = mapLangMeta(lang, true);
+              return {
+                ...item,
+                release_date: item.first_air_date || tomorrowLocal,
+                original_lang_code: lang,
+                release_category: meta.category,
+                industry_name: meta.industry,
+                resolved_media_type: 'tv',
+                target_season: 1,
+                season_name: 'Season 1',
+              };
+            });
+        } catch {
+          return [];
+        }
+      })()
+    );
 
     const settled = await Promise.allSettled(promises);
     const flat = settled

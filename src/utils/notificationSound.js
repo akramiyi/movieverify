@@ -7,6 +7,46 @@ export const NOTIFICATION_SOUND_STORAGE_KEY = 'mv_notification_sound_enabled';
 
 let isAudioPrimed = false;
 let globalAudioInstance = null;
+let sharedAudioCtx = null;
+
+const getAudioContext = () => {
+  try {
+    if (typeof window === 'undefined') return null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new Ctx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+};
+
+const playWebAudioChime = () => {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [880, 1174.66]; // Clean two-tone notification chime (A5 -> D6)
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.11 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.11);
+      osc.stop(now + idx * 0.11 + 0.26);
+    });
+  } catch {}
+};
 
 const getLocalStorage = () => {
   try {
@@ -40,6 +80,7 @@ export const setNotificationSoundEnabled = (enabled) => {
 export const primeNotificationAudio = () => {
   if (isAudioPrimed || typeof window === 'undefined') return;
   try {
+    getAudioContext();
     const AudioConstructor =
       (typeof window !== 'undefined' && window.Audio) ||
       (typeof Audio !== 'undefined' ? Audio : null);
@@ -61,20 +102,22 @@ export const primeNotificationAudio = () => {
   } catch {}
 };
 
-// Auto-register touch/click unlockers on client load
+// Keep touch/click unlockers active until audio is actually primed
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   const unlockEvents = ['click', 'touchstart', 'keydown'];
   const unlocker = () => {
     primeNotificationAudio();
-    unlockEvents.forEach((ev) => {
-      try {
-        window.removeEventListener(ev, unlocker);
-      } catch {}
-    });
+    if (isAudioPrimed) {
+      unlockEvents.forEach((ev) => {
+        try {
+          window.removeEventListener(ev, unlocker);
+        } catch {}
+      });
+    }
   };
   unlockEvents.forEach((ev) => {
     try {
-      window.addEventListener(ev, unlocker, { passive: true, once: true });
+      window.addEventListener(ev, unlocker, { passive: true });
     } catch {}
   });
 }
@@ -101,14 +144,18 @@ export const playNotificationSound = (force = true) => {
     const playPromise = audio.play();
     if (playPromise !== undefined && typeof playPromise?.catch === 'function') {
       playPromise.catch((err) => {
-        // Fallback to AAC format if MP3 playback encountered an issue
+        // Fallback to AAC format, then Web Audio chime if MP3 playback encountered an issue
         try {
           const aacAudio = new AudioConstructor('/notification.aac');
           aacAudio.volume = 0.9;
           if (typeof aacAudio.play === 'function') {
-            aacAudio.play().catch(() => {});
+            aacAudio.play().catch(() => playWebAudioChime());
+          } else {
+            playWebAudioChime();
           }
-        } catch {}
+        } catch {
+          playWebAudioChime();
+        }
         console.warn('[Audio] Notification sound playback deferred or muted:', err.message);
       });
     }
