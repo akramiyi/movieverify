@@ -5,6 +5,17 @@ import './index.css'
 import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 
+// Auto-recover when Vite preload/chunk fails right after a new deployment
+window.addEventListener('vite:preloadError', (event) => {
+  try {
+    if (sessionStorage.getItem('movieverify_chunk_reload') !== '1') {
+      sessionStorage.setItem('movieverify_chunk_reload', '1');
+      event.preventDefault();
+      window.location.reload();
+    }
+  } catch {}
+});
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ErrorBoundary>

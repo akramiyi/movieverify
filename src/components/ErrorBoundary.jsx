@@ -12,9 +12,27 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('MovieVerify ErrorBoundary caught an unhandled error:', error, errorInfo);
+    const msg = String(error?.message || error || '');
+    const isChunkError =
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('error loading dynamically imported module') ||
+      msg.includes('Loading chunk');
+
+    if (isChunkError) {
+      try {
+        if (sessionStorage.getItem('movieverify_chunk_reload') !== '1') {
+          sessionStorage.setItem('movieverify_chunk_reload', '1');
+          window.location.reload();
+        }
+      } catch {}
+    }
   }
 
   handleReload = () => {
+    try {
+      sessionStorage.removeItem('movieverify_chunk_reload');
+    } catch {}
     window.location.reload();
   };
 

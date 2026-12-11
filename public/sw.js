@@ -38,10 +38,14 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(e.request)
       .then(res => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME)
-          .then(cache => cache.put(e.request, clone))
-          .catch(() => {});
+        const contentType = res.headers.get('content-type') || '';
+        const isHtmlFallbackForAsset = url.pathname.startsWith('/assets/') && contentType.includes('text/html');
+        if (res.ok && !isHtmlFallbackForAsset) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME)
+            .then(cache => cache.put(e.request, clone))
+            .catch(() => {});
+        }
         return res;
       })
       .catch(async () => {

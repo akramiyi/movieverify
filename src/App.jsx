@@ -30,15 +30,55 @@ import { resolveNotificationTargetUrl, parseNotificationMovieLink } from './util
 import { reportNotificationTelemetry } from './utils/notificationTelemetry';
 import { playNotificationSound } from './utils/notificationSound';
 
+const CHUNK_RELOAD_KEY = 'movieverify_chunk_reload';
+
+const isChunkLoadError = (error) => {
+  const msg = String(error?.message || error || '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('error loading dynamically imported module') ||
+    msg.includes('Loading chunk')
+  );
+};
+
+// Retry lazy imports once by reloading the page when a new deploy invalidates old chunk hashes
+const lazyWithRetry = (importer) =>
+  lazy(async () => {
+    try {
+      const mod = await importer();
+      try {
+        sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      } catch {}
+      return mod;
+    } catch (error) {
+      if (isChunkLoadError(error)) {
+        let alreadyReloaded = false;
+        try {
+          alreadyReloaded = sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1';
+          if (!alreadyReloaded) {
+            sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+          }
+        } catch {}
+
+        if (!alreadyReloaded) {
+          window.location.reload();
+          return new Promise(() => {}); // Keep Suspense pending while browser reloads
+        }
+      }
+      throw error;
+    }
+  });
+
 // Lazy-loaded heavy modal components and routes for instant initial bundle loading
-const MovieDetailsModal = lazy(() => import('./components/MovieDetailsModal'));
-const AuthModal = lazy(() => import('./components/AuthModal'));
-const AdminPanel = lazy(() => import('./components/AdminPanel'));
-const ActorModal = lazy(() => import('./components/ActorModal'));
-const AllActorsPage = lazy(() => import('./pages/AllActorsPage'));
-const GenrePage = lazy(() => import('./pages/GenrePage'));
-const DownloadHistoryModal = lazy(() => import('./components/DownloadHistoryModal'));
-const NotificationCenter = lazy(() => import('./components/NotificationCenter'));
+const MovieDetailsModal = lazyWithRetry(() => import('./components/MovieDetailsModal'));
+const AuthModal = lazyWithRetry(() => import('./components/AuthModal'));
+const AdminPanel = lazyWithRetry(() => import('./components/AdminPanel'));
+const ActorModal = lazyWithRetry(() => import('./components/ActorModal'));
+const AllActorsPage = lazyWithRetry(() => import('./pages/AllActorsPage'));
+const GenrePage = lazyWithRetry(() => import('./pages/GenrePage'));
+const DownloadHistoryModal = lazyWithRetry(() => import('./components/DownloadHistoryModal'));
+const NotificationCenter = lazyWithRetry(() => import('./components/NotificationCenter'));
 
 const getActors = () => actors.filter(a => a.type === 'actor');
 const getActresses = () => actors.filter(a => a.type === 'actress');
