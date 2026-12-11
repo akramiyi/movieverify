@@ -13,12 +13,12 @@ const getMatchPercent = (rating) => {
 const getTitleClass = (title = '') => {
   const len = (title || '').length;
   if (len > 35) {
-    return 'text-2xl md:text-5xl';
+    return 'text-2xl md:text-5xl lg:text-6xl';
   }
   if (len > 22) {
-    return 'text-3xl md:text-5xl';
+    return 'text-4xl md:text-6xl lg:text-7xl';
   }
-  return 'text-4xl md:text-6xl';
+  return 'text-5xl md:text-7xl lg:text-8xl';
 };
 
 // Singleton loader for the official YouTube IFrame Player API
@@ -528,7 +528,7 @@ const FeaturedCarousel = ({
       </AnimatePresence>
 
       {/* 2. FOREGROUND CONTENT & PRIME VIDEO ACTION BUTTONS */}
-      <div className="relative z-10 w-full h-full px-4 sm:px-8 md:px-14 lg:px-16 flex flex-col justify-end pb-10 sm:pb-16 md:pb-24">
+      <div className="relative z-10 w-full h-full px-4 sm:px-8 md:px-14 lg:px-16 flex flex-col justify-end pb-7 sm:pb-12 md:pb-16">
         <AnimatePresence mode="wait">
           <motion.div
             key={`hero-meta-${safeIndex}-${currentMovie.id}`}
@@ -536,19 +536,25 @@ const FeaturedCarousel = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-xl md:max-w-2xl space-y-3 sm:space-y-4"
+            className={`max-w-xl md:max-w-2xl transition-all duration-700 ${
+              currentTrailerKey && videoReady ? 'space-y-2 sm:space-y-2.5' : 'space-y-3 sm:space-y-4'
+            }`}
           >
             {/* Movie Title */}
             <h1
-              className={`font-black text-white uppercase tracking-tight leading-[1.05] ${getTitleClass(currentMovie.title)} drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)] origin-left transition-transform duration-700 ease-out ${
-                currentTrailerKey && videoReady ? 'scale-[0.78] sm:scale-[0.82]' : 'scale-100'
-              }`}
+              className={`font-black text-white uppercase tracking-tight leading-[1.05] ${getTitleClass(currentMovie.title)} drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)]`}
             >
               {currentMovie.title}
             </h1>
 
-            {/* Metadata Badges (Match %, Year, Quality, Genre) */}
-            <div className="flex items-center gap-2.5 sm:gap-3 text-xs sm:text-sm font-semibold text-gray-200 flex-wrap drop-shadow-md">
+            {/* Metadata Badges (Match %, Year, Quality, Genre - smoothly hides during trailer playback) */}
+            <div
+              className={`flex items-center gap-2.5 sm:gap-3 text-xs sm:text-sm font-semibold text-gray-200 flex-wrap drop-shadow-md transition-all duration-700 ease-out overflow-hidden ${
+                currentTrailerKey && videoReady
+                  ? 'opacity-0 max-h-0 !mt-0 pointer-events-none'
+                  : 'opacity-100 max-h-12'
+              }`}
+            >
               <span className="text-[#46d369] font-bold">{getMatchPercent(currentMovie.rating)}</span>
               <span>{currentMovie.year || '2026'}</span>
               <span className="border border-white/40 px-1.5 py-0.5 rounded text-[11px] font-bold bg-white/10 backdrop-blur-xs">

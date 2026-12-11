@@ -64,7 +64,7 @@ const MovieRow = ({ title, movies, onMovieClick, isLoading, myList, onToggleMyLi
   const scrollDuration = `${computedSeconds}s`;
 
   return (
-    <div ref={rowRef} className="movie-row-container space-y-2 md:space-y-4 mb-8 overflow-visible">
+    <div ref={rowRef} className="movie-row-container space-y-1 md:space-y-2 mb-3 md:mb-5 overflow-visible">
       <div className="flex items-center justify-between px-4 md:px-12">
         <h2 className="whitespace-nowrap cursor-pointer text-sm font-semibold text-[#e5e5e5] transition duration-200 hover:text-white md:text-2xl">
           {title}
@@ -85,7 +85,7 @@ const MovieRow = ({ title, movies, onMovieClick, isLoading, myList, onToggleMyLi
         onTouchEnd={() => setTimeout(() => setIsPaused(false), 3000)}
       >
         <div 
-          className={`${!isLoading ? 'animate-marquee' : 'flex'} flex items-center space-x-2 py-10 px-4 md:px-12`}
+          className={`${!isLoading ? 'animate-marquee' : 'flex'} flex items-center space-x-2 py-3 md:py-5 px-4 md:px-12`}
           style={{ 
             animationDuration: scrollDuration,
             animationPlayState: isPaused || !isInView ? 'paused' : 'running'
