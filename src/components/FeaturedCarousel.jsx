@@ -13,12 +13,12 @@ const getMatchPercent = (rating) => {
 const getTitleClass = (title = '') => {
   const len = (title || '').length;
   if (len > 35) {
-    return 'text-2xl sm:text-3xl md:text-4xl lg:text-5xl';
+    return 'text-xl sm:text-3xl md:text-4xl lg:text-5xl';
   }
   if (len > 22) {
-    return 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl';
+    return 'text-2xl sm:text-4xl md:text-5xl lg:text-6xl';
   }
-  return 'text-4xl sm:text-5xl md:text-6xl lg:text-7xl';
+  return 'text-3xl sm:text-5xl md:text-6xl lg:text-7xl';
 };
 
 // Clean YouTube video key extractor
@@ -45,6 +45,20 @@ const FeaturedCarousel = ({
   const [trailerKeys, setTrailerKeys] = useState({}); // Cache movie_id -> youtubeKey
   const [isMuted, setIsMuted] = useState(true);
   const [videoReady, setVideoReady] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 768px)').matches
+      : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
@@ -305,7 +319,7 @@ const FeaturedCarousel = ({
 
   return (
     <div
-      className="relative w-full h-[85vh] min-h-[600px] md:h-[92vh] md:min-h-[680px] max-h-[920px] overflow-hidden bg-black select-none group"
+      className="relative w-full h-[68vh] min-h-[460px] sm:h-[76vh] sm:min-h-[540px] md:h-[92vh] md:min-h-[680px] max-h-[920px] overflow-hidden bg-black select-none group"
       onMouseEnter={() => pauseTemporarily(12000)}
       onMouseLeave={() => {
         if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
@@ -334,15 +348,15 @@ const FeaturedCarousel = ({
             fetchpriority="high"
             decoding="async"
             initial={{ scale: 1.0 }}
-            animate={{ scale: currentTrailerKey && videoReady ? 1.0 : 1.05 }}
+            animate={{ scale: isDesktop && currentTrailerKey && videoReady ? 1.0 : 1.05 }}
             transition={{ duration: 10, ease: 'easeOut' }}
             className={`absolute inset-0 w-full h-full object-cover object-center transform-gpu transition-opacity duration-1000 ${
-              currentTrailerKey && videoReady ? 'opacity-0' : 'opacity-100'
+              isDesktop && currentTrailerKey && videoReady ? 'opacity-0' : 'opacity-100'
             }`}
           />
 
-          {/* Video Layer: Full-screen looping YouTube background scene filling entire hero section edge-to-edge */}
-          {currentTrailerKey && (
+          {/* Video Layer: Desktop-only full-screen looping YouTube background scene (mobile uses crisp edge-to-edge backdrop to avoid 16:9 letterboxing & touch pause icons) */}
+          {isDesktop && currentTrailerKey && (
             <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none">
               <iframe
                 ref={iframeRef}
@@ -403,12 +417,12 @@ const FeaturedCarousel = ({
           />
 
           {/* Cinematic bottom gradient fading seamlessly into catalog rows */}
-          <div className="absolute bottom-0 inset-x-0 h-40 bg-gradient-to-t from-[#141414] via-[#141414]/90 to-transparent z-10 pointer-events-none" />
+          <div className="absolute bottom-0 inset-x-0 h-44 sm:h-40 bg-gradient-to-t from-[#141414] via-[#141414]/90 to-transparent z-10 pointer-events-none" />
         </motion.div>
       </AnimatePresence>
 
       {/* 2. FOREGROUND CONTENT & PRIME VIDEO ACTION BUTTONS */}
-      <div className="relative z-20 w-full h-full max-w-7xl mx-auto px-4 sm:px-8 md:px-12 flex flex-col justify-end pb-20 sm:pb-24 md:pb-28">
+      <div className="relative z-20 w-full h-full max-w-7xl mx-auto px-4 sm:px-8 md:px-12 flex flex-col justify-end pb-12 sm:pb-20 md:pb-28">
         <AnimatePresence mode="wait">
           <motion.div
             key={`hero-meta-${safeIndex}-${currentMovie.id}`}
@@ -436,7 +450,7 @@ const FeaturedCarousel = ({
             </h1>
 
             {/* Metadata Badges (Match %, Year, Quality, Genre) */}
-            <div className="flex items-center gap-3 text-xs sm:text-sm font-semibold text-gray-200 flex-wrap drop-shadow-md">
+            <div className="flex items-center gap-2.5 sm:gap-3 text-xs sm:text-sm font-semibold text-gray-200 flex-wrap drop-shadow-md">
               <span className="text-[#46d369] font-bold">{getMatchPercent(currentMovie.rating)}</span>
               <span>{currentMovie.year || '2026'}</span>
               <span className="border border-white/40 px-1.5 py-0.5 rounded text-[11px] font-bold bg-white/10 backdrop-blur-xs">
@@ -446,12 +460,12 @@ const FeaturedCarousel = ({
             </div>
 
             {/* Description */}
-            <p className="text-gray-200 text-xs sm:text-sm md:text-base line-clamp-3 font-normal leading-relaxed text-shadow max-w-xl drop-shadow-lg">
+            <p className="text-gray-200 text-xs sm:text-sm md:text-base line-clamp-2 sm:line-clamp-3 font-normal leading-relaxed text-shadow max-w-xl drop-shadow-lg">
               {currentMovie.description || 'Watch now with high-speed verified stream and download options.'}
             </p>
 
             {/* 3. PRIME VIDEO STYLE ACTION BUTTONS */}
-            <div className="flex flex-wrap items-center gap-3 pt-2 sm:pt-4">
+            <div className="flex items-center gap-2 sm:gap-3 pt-1 sm:pt-4 flex-nowrap">
               {/* Primary Button: Watch Now / Download */}
               <button
                 type="button"
@@ -459,7 +473,7 @@ const FeaturedCarousel = ({
                   if (onPlayTrailer) onPlayTrailer(currentMovie);
                   else if (onSelectMovie) onSelectMovie(currentMovie);
                 }}
-                className="px-6 py-2.5 sm:px-7 sm:py-3 bg-white hover:bg-white/90 text-black font-extrabold rounded-md transition-all flex items-center gap-2 text-sm sm:text-base active:scale-95 shadow-2xl cursor-pointer"
+                className="px-4 py-2 sm:px-7 sm:py-3 bg-white hover:bg-white/90 text-black font-extrabold rounded-md transition-all flex items-center gap-1.5 sm:gap-2 text-xs sm:text-base active:scale-95 shadow-2xl cursor-pointer shrink-0"
               >
                 <Download className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                 <span>Download</span>
@@ -485,7 +499,7 @@ const FeaturedCarousel = ({
                     }
                   }
                 }}
-                className="px-5 py-2.5 sm:px-6 sm:py-3 bg-white/20 hover:bg-white/30 text-white font-bold rounded-md transition-all flex items-center gap-2 text-sm sm:text-base backdrop-blur-md active:scale-95 cursor-pointer border border-white/10"
+                className="px-3.5 py-2 sm:px-6 sm:py-3 bg-white/20 hover:bg-white/30 text-white font-bold rounded-md transition-all flex items-center gap-1.5 sm:gap-2 text-xs sm:text-base backdrop-blur-md active:scale-95 cursor-pointer border border-white/10 shrink-0"
               >
                 <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
                 <span>Trailer</span>
@@ -495,7 +509,7 @@ const FeaturedCarousel = ({
               <button
                 type="button"
                 onClick={() => onToggleMyList(currentMovie)}
-                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all border cursor-pointer active:scale-90 shadow-lg ${
+                className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center transition-all border cursor-pointer active:scale-90 shadow-lg shrink-0 ${
                   isInMyList
                     ? 'bg-[#00A8E1] border-[#00A8E1] text-black'
                     : 'bg-black/40 hover:bg-black/60 border-white/30 text-white hover:border-white'
@@ -504,9 +518,9 @@ const FeaturedCarousel = ({
                 aria-label={isInMyList ? 'Remove from Watchlist' : 'Add to Watchlist'}
               >
                 {isInMyList ? (
-                  <Check className="w-5 h-5 stroke-[2.5]" />
+                  <Check className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                 ) : (
-                  <Plus className="w-5 h-5 stroke-[2.5]" />
+                  <Plus className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                 )}
               </button>
 
@@ -517,26 +531,26 @@ const FeaturedCarousel = ({
                   if (onSelectMovie) onSelectMovie(currentMovie);
                   else if (onPlayTrailer) onPlayTrailer(currentMovie);
                 }}
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/40 hover:bg-black/60 border border-white/30 hover:border-white text-white flex items-center justify-center transition-all cursor-pointer active:scale-90 shadow-lg"
+                className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/40 hover:bg-black/60 border border-white/30 hover:border-white text-white flex items-center justify-center transition-all cursor-pointer active:scale-90 shadow-lg shrink-0"
                 title="More Details"
                 aria-label="More Details"
               >
-                <Info className="w-5 h-5" />
+                <Info className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             </div>
           </motion.div>
         </AnimatePresence>
       </div>
 
-      {/* Prime Video Style Sound Toggle in Right Corner */}
-      {currentTrailerKey && (
+      {/* Prime Video Style Sound Toggle in Right Corner (Desktop Only) */}
+      {isDesktop && currentTrailerKey && (
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             setIsMuted((prev) => !prev);
           }}
-          className="absolute top-28 sm:top-32 right-4 sm:right-8 md:right-12 z-30 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-black/85 border border-white/30 hover:border-white text-white flex items-center justify-center transition-all duration-300 cursor-pointer active:scale-90 shadow-2xl backdrop-blur-md group/vol"
+          className="hidden md:flex absolute top-28 sm:top-32 right-4 sm:right-8 md:right-12 z-30 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-black/85 border border-white/30 hover:border-white text-white items-center justify-center transition-all duration-300 cursor-pointer active:scale-90 shadow-2xl backdrop-blur-md group/vol"
           title={isMuted ? 'Unmute background trailer' : 'Mute background trailer'}
           aria-label="Toggle background trailer audio"
         >
@@ -550,7 +564,7 @@ const FeaturedCarousel = ({
 
       {/* Hero Slide Indicator Pills (Bottom Right) */}
       {totalMovies > 1 && (
-        <div className="absolute bottom-6 right-4 sm:right-8 md:right-12 z-30 flex items-center gap-1.5 sm:gap-2">
+        <div className="absolute bottom-4 sm:bottom-6 right-4 sm:right-8 md:right-12 z-30 flex items-center gap-1.5 sm:gap-2">
           {movies.slice(0, 8).map((_, idx) => (
             <button
               key={`dot-${idx}`}
