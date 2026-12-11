@@ -13,12 +13,15 @@ const getMatchPercent = (rating) => {
 const getTitleClass = (title = '') => {
   const len = (title || '').length;
   if (len > 35) {
-    return 'text-2xl md:text-5xl lg:text-6xl';
+    return 'text-xl md:text-3xl lg:text-4xl';
   }
   if (len > 22) {
-    return 'text-4xl md:text-6xl lg:text-7xl';
+    return 'text-2xl md:text-4xl lg:text-5xl';
   }
-  return 'text-5xl md:text-7xl lg:text-8xl';
+  if (len > 12) {
+    return 'text-3xl md:text-5xl lg:text-6xl';
+  }
+  return 'text-4xl md:text-6xl lg:text-7xl';
 };
 
 // Singleton loader for the official YouTube IFrame Player API
@@ -222,12 +225,8 @@ const FeaturedCarousel = ({
                 }
               } catch {}
 
-              if (isMutedRef.current) {
-                e.target.mute?.();
-              } else {
-                e.target.unMute?.();
-                e.target.setVolume?.(100);
-              }
+              // Keep muted until videoReady becomes true so sound never plays over the poster
+              e.target.mute?.();
               if (shouldPlayHeroRef.current) {
                 e.target.playVideo?.();
               } else {
@@ -247,6 +246,12 @@ const FeaturedCarousel = ({
                     revealTimerRef.current = null;
                     if (shouldPlayHeroRef.current) {
                       setVideoReady(true);
+                      if (!isMutedRef.current) {
+                        try {
+                          e.target.unMute?.();
+                          e.target.setVolume?.(100);
+                        } catch {}
+                      }
                     }
                   }, 3500);
                 }
@@ -302,19 +307,19 @@ const FeaturedCarousel = ({
     };
   }, [safeIndex, currentTrailerKey]);
 
-  // Sync mute/unmute when isMuted state changes
+  // Sync mute/unmute only when video is actually visible (never play audio over poster)
   useEffect(() => {
     const player = ytPlayerRef.current;
     if (!player) return;
     try {
-      if (isMuted) {
+      if (isMuted || !videoReady) {
         player.mute?.();
       } else {
         player.unMute?.();
         player.setVolume?.(100);
       }
     } catch {}
-  }, [isMuted]);
+  }, [isMuted, videoReady]);
 
   // Keep index within bounds
   useEffect(() => {
@@ -663,7 +668,7 @@ const FeaturedCarousel = ({
             const player = ytPlayerRef.current;
             if (player) {
               try {
-                if (nextMuted) {
+                if (nextMuted || !videoReady) {
                   player.mute?.();
                 } else {
                   player.unMute?.();
