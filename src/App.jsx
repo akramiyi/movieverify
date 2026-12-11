@@ -505,6 +505,7 @@ function App() {
     webSeries,
     featured,
     downloadAvailable,
+    pakTurkishDramas = [],
     isLoading: isTMDBLoading,
     error: tmdbError
   } = useTMDB();
@@ -1150,6 +1151,19 @@ function App() {
                     movies={displayTrending}
                     onMovieClick={handleMovieSelect}
                     isLoading={appLoading}
+                    myList={myList}
+                    onToggleMyList={toggleMyList}
+                    onSeeAll={(title, list) => setSeeAllSection({ title, movies: list })}
+                  />
+                )}
+
+                {/* Trending Pakistani & Turkish Dramas (Home, TV, Popular) */}
+                {(activeTab === 'home' || activeTab === 'tv' || activeTab === 'popular') && pakTurkishDramas.length > 0 && (
+                  <MovieRow
+                    title="Trending Pakistani & Turkish Dramas"
+                    movies={pakTurkishDramas}
+                    onMovieClick={handleMovieSelect}
+                    isLoading={false}
                     myList={myList}
                     onToggleMyList={toggleMyList}
                     onSeeAll={(title, list) => setSeeAllSection({ title, movies: list })}

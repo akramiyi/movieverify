@@ -39,7 +39,7 @@ export default function TodayReleasesView({ onRequireAuth }) {
   const [releases, setReleases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [timeFilter, setTimeFilter] = useState('today'); // 'today' | 'week' | 'all'
+  const [timeFilter, setTimeFilter] = useState('today'); // 'today' | 'tomorrow' | 'week' | 'all'
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRelease, setSelectedRelease] = useState(null);
 
@@ -75,12 +75,21 @@ export default function TodayReleasesView({ onRequireAuth }) {
     loadReleases();
   }, []);
 
-  // Today's date in local calendar YYYY-MM-DD
+  // Today's and Tomorrow's dates in local calendar YYYY-MM-DD
   const todayStr = useMemo(() => {
     const now = new Date();
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }, []);
+
+  const tomorrowStr = useMemo(() => {
+    const now = new Date();
+    const tmrw = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const year = tmrw.getFullYear();
+    const month = String(tmrw.getMonth() + 1).padStart(2, '0');
+    const day = String(tmrw.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
   }, []);
 
@@ -126,6 +135,8 @@ export default function TodayReleasesView({ onRequireAuth }) {
       if (timeFilter === 'today') {
         // Only strictly today releases (diffDays === 0 or date matches todayStr)
         if (diffDays !== 0 && cleanDate !== todayStr) return false;
+      } else if (timeFilter === 'tomorrow') {
+        if (diffDays !== 1 && cleanDate !== tomorrowStr) return false;
       } else if (timeFilter === 'week') {
         if (diffDays < 0 || diffDays > 7) return false;
       }
@@ -141,7 +152,7 @@ export default function TodayReleasesView({ onRequireAuth }) {
 
       return true;
     });
-  }, [releases, categoryFilter, timeFilter, searchQuery, todayStr]);
+  }, [releases, categoryFilter, timeFilter, searchQuery, todayStr, tomorrowStr]);
 
   // Counts for tabs
   const todayCount = useMemo(() => {
@@ -154,6 +165,17 @@ export default function TodayReleasesView({ onRequireAuth }) {
       return diffDays === 0 || cleanDate === todayStr;
     }).length;
   }, [releases, todayStr]);
+
+  const tomorrowCount = useMemo(() => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return releases.filter((m) => {
+      const cleanDate = (m.release_date || '').split('T')[0];
+      const itemDate = new Date(cleanDate + 'T00:00:00');
+      const diffDays = Math.round((itemDate - today) / (1000 * 60 * 60 * 24));
+      return diffDays === 1 || cleanDate === tomorrowStr;
+    }).length;
+  }, [releases, tomorrowStr]);
 
   const thisWeekCount = useMemo(() => {
     const now = new Date();
@@ -215,6 +237,18 @@ export default function TodayReleasesView({ onRequireAuth }) {
             >
               <Flame className="w-3.5 h-3.5 fill-current" />
               <span>Today's Releases ({todayCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTimeFilter('tomorrow')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                timeFilter === 'tomorrow'
+                  ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/30'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Tomorrow's Releases ({tomorrowCount})</span>
             </button>
             <button
               type="button"
@@ -288,15 +322,17 @@ export default function TodayReleasesView({ onRequireAuth }) {
             <h3 className="text-lg font-bold text-white">
               {timeFilter === 'today'
                 ? "No Big Premieres Dropping Today in this Category"
-                : "No Releases Found Matching Your Filter"}
+                : timeFilter === 'tomorrow'
+                  ? "No Big Premieres Dropping Tomorrow in this Category"
+                  : "No Releases Found Matching Your Filter"}
             </h3>
             <p className="text-xs text-gray-400 leading-relaxed">
-              {timeFilter === 'today'
+              {timeFilter === 'today' || timeFilter === 'tomorrow'
                 ? "Check out upcoming titles dropping this week or browse the complete 90-day upcoming radar."
                 : "Try clearing your search query or selecting a different release category."}
             </p>
             <div className="flex items-center justify-center gap-2 pt-2">
-              {timeFilter === 'today' && (
+              {(timeFilter === 'today' || timeFilter === 'tomorrow') && (
                 <button
                   type="button"
                   onClick={() => setTimeFilter('week')}

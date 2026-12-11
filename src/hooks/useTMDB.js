@@ -448,7 +448,8 @@ const getInitialTMDBData = () => {
               southIndian: southIndianList,
               webSeries: webSeriesList,
               featured: featuredList.slice(0, 8),
-              downloadAvailable: []
+              downloadAvailable: [],
+              pakTurkishDramas: []
             },
             isLoading: false
           };
@@ -464,10 +465,52 @@ const getInitialTMDBData = () => {
       southIndian: [],
       webSeries: [],
       featured: [],
-      downloadAvailable: []
+      downloadAvailable: [],
+      pakTurkishDramas: []
     },
     isLoading: true
   };
+};
+
+// Fetch top/trending Pakistani & Turkish dramas from TMDB with automatic time-based rotation
+export const fetchTrendingPakTurkishDramas = async () => {
+  try {
+    const slot = Math.floor(Date.now() / (6 * 60 * 60 * 1000)); // Rotates every 6 hours
+    const page = (slot % 2) + 1;
+    const sortBy = slot % 3 === 0 ? 'vote_average.desc' : 'popularity.desc';
+    const extraFilter = sortBy === 'vote_average.desc' ? '&vote_count.gte=25' : '';
+
+    const [pkRes, trRes] = await Promise.all([
+      fetchTMDB(`/discover/tv?with_origin_country=PK&without_genres=10763,10764,10767&sort_by=${sortBy}${extraFilter}&page=${page}`),
+      fetchTMDB(`/discover/tv?with_origin_country=TR&without_genres=10763,10764,10767&sort_by=${sortBy}${extraFilter}&page=${page}`)
+    ]);
+
+    const pkList = (pkRes?.results || [])
+      .filter((item) => item.poster_path)
+      .map((item) => formatMovie({ ...item, media_type: 'tv' }));
+    const trList = (trRes?.results || [])
+      .filter((item) => item.poster_path)
+      .map((item) => formatMovie({ ...item, media_type: 'tv' }));
+
+    // Interleave Pakistani and Turkish dramas so both appear prominently
+    const merged = [];
+    const seen = new Set();
+    const maxLen = Math.max(pkList.length, trList.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (pkList[i] && !seen.has(pkList[i].id)) {
+        seen.add(pkList[i].id);
+        merged.push(pkList[i]);
+      }
+      if (trList[i] && !seen.has(trList[i].id)) {
+        seen.add(trList[i].id);
+        merged.push(trList[i]);
+      }
+    }
+
+    return prioritizeDownloads(merged);
+  } catch {
+    return [];
+  }
 };
 
 export const useTMDB = () => {
@@ -638,7 +681,8 @@ export const useTMDB = () => {
 
         // Unblock UI immediately by setting the core lists
         if (active) {
-          setData({
+          setData((prev) => ({
+            ...prev,
             trending: prioritizeDownloads(trendingList),
             popular: prioritizeDownloads(popularList),
             bollywood: prioritizeDownloads(bollywoodList),
@@ -646,9 +690,16 @@ export const useTMDB = () => {
             webSeries: prioritizeDownloads(webSeriesList),
             featured: prioritizeDownloads(featuredList),
             downloadAvailable: []
-          });
+          }));
           setIsLoading(false);
         }
+
+        // Load Trending Pakistani & Turkish Dramas in background (non-blocking)
+        fetchTrendingPakTurkishDramas().then((dramas) => {
+          if (active && dramas.length > 0) {
+            setData((prev) => ({ ...prev, pakTurkishDramas: dramas }));
+          }
+        });
 
         const resolvedList = await fetchMetadataForIds(downloadAvailableIds, allFetchedSoFar);
 
@@ -702,8 +753,18 @@ export const useTMDB = () => {
 
     fetchAllData();
 
+    // Auto-refresh Pakistani & Turkish dramas periodically so trending/top picks stay fresh
+    const dramaRefreshTimer = setInterval(() => {
+      fetchTrendingPakTurkishDramas().then((dramas) => {
+        if (active && dramas.length > 0) {
+          setData((prev) => ({ ...prev, pakTurkishDramas: dramas }));
+        }
+      });
+    }, 30 * 60 * 1000);
+
     return () => {
       active = false;
+      clearInterval(dramaRefreshTimer);
     };
   }, []);
 
