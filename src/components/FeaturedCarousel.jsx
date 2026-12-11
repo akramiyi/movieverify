@@ -45,20 +45,6 @@ const FeaturedCarousel = ({
   const [trailerKeys, setTrailerKeys] = useState({}); // Cache movie_id -> youtubeKey
   const [isMuted, setIsMuted] = useState(true);
   const [videoReady, setVideoReady] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(min-width: 768px)').matches
-      : true
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(min-width: 768px)');
-    const onChange = (e) => setIsDesktop(e.matches);
-    setIsDesktop(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
 
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
@@ -175,15 +161,25 @@ const FeaturedCarousel = ({
     };
   }, []);
 
-  // Toggle mute/unmute via postMessage without reloading the iframe
-  useEffect(() => {
+  // Helper to post YouTube IFrame API commands cleanly
+  const postPlayerCommand = useCallback((func, args = []) => {
     try {
       iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: 'command', func: isMuted ? 'mute' : 'unMute', args: [] }),
+        JSON.stringify({ event: 'command', func, args }),
         '*'
       );
     } catch {}
-  }, [isMuted]);
+  }, []);
+
+  // Toggle mute/unmute via postMessage without reloading the iframe
+  useEffect(() => {
+    if (isMuted) {
+      postPlayerCommand('mute');
+    } else {
+      postPlayerCommand('unMute');
+      postPlayerCommand('setVolume', [100]);
+    }
+  }, [isMuted, postPlayerCommand]);
 
   // Keep index within bounds
   useEffect(() => {
@@ -348,21 +344,21 @@ const FeaturedCarousel = ({
             fetchpriority="high"
             decoding="async"
             initial={{ scale: 1.0 }}
-            animate={{ scale: isDesktop && currentTrailerKey && videoReady ? 1.0 : 1.05 }}
+            animate={{ scale: currentTrailerKey && videoReady ? 1.0 : 1.05 }}
             transition={{ duration: 10, ease: 'easeOut' }}
             className={`absolute inset-0 w-full h-full object-cover object-center transform-gpu transition-opacity duration-1000 ${
-              isDesktop && currentTrailerKey && videoReady ? 'opacity-0' : 'opacity-100'
+              currentTrailerKey && videoReady ? 'opacity-0' : 'opacity-100'
             }`}
           />
 
-          {/* Video Layer: Desktop-only full-screen looping YouTube background scene (mobile uses crisp edge-to-edge backdrop to avoid 16:9 letterboxing & touch pause icons) */}
-          {isDesktop && currentTrailerKey && (
+          {/* Video Layer: Full-screen looping YouTube background scene (mobile + desktop edge-to-edge) */}
+          {currentTrailerKey && (
             <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none">
               <iframe
                 ref={iframeRef}
                 id={`hero-bg-iframe-${safeIndex}`}
                 key={`bg-video-${safeIndex}-${currentTrailerKey}`}
-                src={`https://www.youtube-nocookie.com/embed/${currentTrailerKey}?autoplay=1&mute=1&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=${typeof window !== 'undefined' ? window.location.origin : ''}`}
+                src={`https://www.youtube.com/embed/${currentTrailerKey}?autoplay=1&mute=1&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=${typeof window !== 'undefined' ? window.location.origin : ''}`}
                 title="Cinematic Background Video"
                 loading="eager"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -380,17 +376,17 @@ const FeaturedCarousel = ({
                     );
                   } catch {}
                 }}
-                className={`absolute w-full h-full pointer-events-none select-none transition-opacity duration-1000 transform-gpu ${
+                className={`absolute pointer-events-none select-none transition-opacity duration-1000 transform-gpu ${
                   videoReady ? 'opacity-100' : 'opacity-0'
                 }`}
                 style={{
                   top: '50%',
                   left: '50%',
-                  transform: 'translate(-50%, -50%) scale(1.3)',
+                  transform: 'translate(-50%, -50%) scale(1.15)',
+                  width: 'max(100%, 135vh)',
+                  height: 'max(100%, 56.25vw)',
                   minWidth: '100%',
                   minHeight: '100%',
-                  width: '100%',
-                  height: '100%',
                   pointerEvents: 'none',
                   border: 'none',
                 }}
@@ -542,15 +538,23 @@ const FeaturedCarousel = ({
         </AnimatePresence>
       </div>
 
-      {/* Prime Video Style Sound Toggle in Right Corner (Desktop Only) */}
-      {isDesktop && currentTrailerKey && (
+      {/* Prime Video Style Sound Toggle in Right Corner */}
+      {currentTrailerKey && (
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            setIsMuted((prev) => !prev);
+            const nextMuted = !isMuted;
+            setIsMuted(nextMuted);
+            if (nextMuted) {
+              postPlayerCommand('mute');
+            } else {
+              postPlayerCommand('unMute');
+              postPlayerCommand('setVolume', [100]);
+              postPlayerCommand('playVideo');
+            }
           }}
-          className="hidden md:flex absolute top-28 sm:top-32 right-4 sm:right-8 md:right-12 z-30 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-black/85 border border-white/30 hover:border-white text-white items-center justify-center transition-all duration-300 cursor-pointer active:scale-90 shadow-2xl backdrop-blur-md group/vol"
+          className="flex absolute top-20 right-3 sm:top-28 sm:right-8 md:right-12 z-30 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-black/85 border border-white/30 hover:border-white text-white items-center justify-center transition-all duration-300 cursor-pointer active:scale-90 shadow-2xl backdrop-blur-md group/vol"
           title={isMuted ? 'Unmute background trailer' : 'Mute background trailer'}
           aria-label="Toggle background trailer audio"
         >

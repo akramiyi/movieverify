@@ -820,9 +820,19 @@ export const fetchTMDBDetails = async (id, mediaType) => {
     if (res.videos && res.videos.results && res.videos.results.length > 0) {
       const youtubeVideos = res.videos.results.filter(v => v.site === 'YouTube');
       if (youtubeVideos.length > 0) {
-        const trailer = youtubeVideos.find(v => v.type === 'Trailer') ||
-                        youtubeVideos.find(v => v.type === 'Teaser') ||
-                        youtubeVideos[0];
+        const pickByLangAndType = (lang, type) =>
+          youtubeVideos.find(v => v.iso_639_1 === lang && (!type || v.type === type));
+
+        const trailer =
+          pickByLangAndType('hi', 'Trailer') ||
+          pickByLangAndType('hi', 'Teaser') ||
+          pickByLangAndType('hi') ||
+          pickByLangAndType('en', 'Trailer') ||
+          pickByLangAndType('en', 'Teaser') ||
+          pickByLangAndType('en') ||
+          youtubeVideos.find(v => v.type === 'Trailer') ||
+          youtubeVideos.find(v => v.type === 'Teaser') ||
+          youtubeVideos[0];
         trailerUrl = `https://www.youtube.com/watch?v=${trailer.key}`;
       }
     }
