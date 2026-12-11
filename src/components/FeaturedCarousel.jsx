@@ -158,12 +158,13 @@ const FeaturedCarousel = ({
                 if (iframe) {
                   iframe.setAttribute('tabindex', '-1');
                   iframe.setAttribute('aria-hidden', 'true');
+                  const isSmallViewport = typeof window !== 'undefined' && window.innerWidth < 768;
                   iframe.style.position = 'absolute';
                   iframe.style.top = '50%';
                   iframe.style.left = '50%';
                   iframe.style.transform = 'translate(-50%, -50%)';
                   iframe.style.objectFit = 'cover';
-                  iframe.style.width = 'max(100%, 152vh)';
+                  iframe.style.width = isSmallViewport ? 'max(100%, 102vh)' : 'max(100%, 152vh)';
                   iframe.style.height = 'max(100%, 56.25vw)';
                   iframe.style.minWidth = '100%';
                   iframe.style.minHeight = '100%';
@@ -395,7 +396,7 @@ const FeaturedCarousel = ({
 
   return (
     <div
-      className="relative w-full h-[70vh] md:h-[85vh] min-h-[460px] md:min-h-[600px] overflow-hidden bg-black select-none group"
+      className="relative w-full h-[56vh] min-h-[400px] sm:h-[68vh] md:h-[85vh] md:min-h-[600px] overflow-hidden bg-black select-none group"
       onMouseEnter={() => pauseTemporarily(12000)}
       onMouseLeave={() => {
         if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
@@ -453,16 +454,19 @@ const FeaturedCarousel = ({
           )}
 
           {/* 4. EXACT AMAZON PRIME VIDEO GRADIENT OVERLAYS */}
+          {/* Smooth top gradient so video/poster blends cleanly into the top Navbar without a harsh cut */}
+          <div className="absolute top-0 inset-x-0 h-24 sm:h-28 bg-gradient-to-b from-[#141414] via-[#141414]/60 to-transparent z-[5] pointer-events-none" />
+
           {/* Strong left-to-right gradient overlay so text is readable even over bright scenes */}
           <div className="absolute inset-0 z-[5] pointer-events-none bg-gradient-to-r from-black via-black/60 to-transparent" />
 
           {/* Cinematic bottom gradient fading seamlessly into catalog rows */}
-          <div className="absolute bottom-0 inset-x-0 h-44 sm:h-40 bg-gradient-to-t from-[#141414] via-[#141414]/90 to-transparent z-[5] pointer-events-none" />
+          <div className="absolute bottom-0 inset-x-0 h-36 sm:h-40 bg-gradient-to-t from-[#141414] via-[#141414]/90 to-transparent z-[5] pointer-events-none" />
         </motion.div>
       </AnimatePresence>
 
       {/* 2. FOREGROUND CONTENT & PRIME VIDEO ACTION BUTTONS */}
-      <div className="relative z-10 w-full h-full px-4 sm:px-8 md:px-14 lg:px-16 flex flex-col justify-end pb-12 sm:pb-20 md:pb-28">
+      <div className="relative z-10 w-full h-full px-4 sm:px-8 md:px-14 lg:px-16 flex flex-col justify-end pb-10 sm:pb-16 md:pb-24">
         <AnimatePresence mode="wait">
           <motion.div
             key={`hero-meta-${safeIndex}-${currentMovie.id}`}
@@ -627,36 +631,6 @@ const FeaturedCarousel = ({
             />
           ))}
         </div>
-      )}
-
-      {/* Desktop Previous / Next Navigation Arrows */}
-      {totalMovies > 1 && (
-        <>
-          <button
-            type="button"
-            onClick={() => {
-              handlePrev();
-              pauseTemporarily(9000);
-            }}
-            className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 items-center justify-center rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white backdrop-blur-md border border-white/10 opacity-0 group-hover:opacity-100 transition-all duration-300 active:scale-90 cursor-pointer shadow-2xl"
-            title="Previous Featured Title"
-            aria-label="Previous Featured Title"
-          >
-            <ChevronLeft className="w-6 h-6" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              handleNext();
-              pauseTemporarily(9000);
-            }}
-            className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 items-center justify-center rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white backdrop-blur-md border border-white/10 opacity-0 group-hover:opacity-100 transition-all duration-300 active:scale-90 cursor-pointer shadow-2xl"
-            title="Next Featured Title"
-            aria-label="Next Featured Title"
-          >
-            <ChevronRight className="w-6 h-6" />
-          </button>
-        </>
       )}
 
       {/* Full-Screen Cinema Trailer Modal */}

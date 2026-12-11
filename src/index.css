@@ -106,18 +106,17 @@ body {
   scrollbar-width: none;
 }
 
-/* Main Scrollbar */
+/* Main Scrollbar (hidden for edge-to-edge full-screen look while keeping scroll active) */
+html,
+body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-track {
-  @apply bg-black;
-}
-
-::-webkit-scrollbar-thumb {
-  @apply bg-[#333] hover:bg-[#555] transition-colors rounded-none;
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* Utilities for smooth transitions */
