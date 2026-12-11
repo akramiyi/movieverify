@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Send, CheckCircle2, AlertCircle, RefreshCw, Users, ShieldAlert, Sparkles, ExternalLink, Calendar, Film } from 'lucide-react';
+import { Mail, Send, CheckCircle2, AlertCircle, RefreshCw, Users, ShieldAlert, Sparkles, ExternalLink, Calendar, Film, Loader2 } from 'lucide-react';
 import { supabase } from '../data/supabaseClient';
 
 export default function EmailBroadcastManager() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [sendingTarget, setSendingTarget] = useState(null); // 'users' | 'admin' | null
+  const [sendSuccessTarget, setSendSuccessTarget] = useState(null);
   const [statusMessage, setStatusMessage] = useState(null);
   const [secretKey, setSecretKey] = useState(() => localStorage.getItem('mvx_admin_cron_secret') || '');
 
@@ -51,6 +53,8 @@ export default function EmailBroadcastManager() {
     if (!window.confirm(confirmText)) return;
 
     setActionLoading(true);
+    setSendingTarget(target);
+    setSendSuccessTarget(null);
     setStatusMessage(null);
 
     try {
@@ -79,6 +83,8 @@ export default function EmailBroadcastManager() {
       const result = await res.json();
 
       if (res.ok && result.success) {
+        setSendSuccessTarget(target);
+        setTimeout(() => setSendSuccessTarget(null), 2500);
         setStatusMessage({
           type: 'success',
           text: `✅ Safalta se email bheja gaya! (${result.recipientsCount} recipients, ${result.moviesCount} movies included). Resend ID: ${result.emailId || 'OK'}`
@@ -97,6 +103,7 @@ export default function EmailBroadcastManager() {
       });
     } finally {
       setActionLoading(false);
+      setSendingTarget(null);
     }
   };
 
@@ -198,19 +205,65 @@ export default function EmailBroadcastManager() {
             <button
               onClick={() => handleSendBroadcast('users')}
               disabled={actionLoading}
-              className="bg-[#E50914] hover:bg-[#b80710] disabled:opacity-50 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-[0_0_15px_rgba(229,9,20,0.4)] flex items-center gap-2 transition hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              className={`relative overflow-hidden font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl flex items-center gap-2 transition-all duration-300 cursor-pointer disabled:opacity-75 ${
+                sendSuccessTarget === 'users'
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30 ring-2 ring-emerald-400/50 scale-[1.02]'
+                  : sendingTarget === 'users'
+                  ? 'bg-[#E50914]/85 text-white shadow-[0_0_15px_rgba(229,9,20,0.4)] cursor-wait'
+                  : 'bg-gradient-to-r from-[#E50914] to-[#b80710] hover:from-[#ff1f2d] hover:to-[#d10812] text-white shadow-[0_0_15px_rgba(229,9,20,0.4)] hover:scale-[1.02] active:scale-[0.98]'
+              }`}
             >
-              <Send className="w-4 h-4" />
-              <span>{actionLoading ? 'Dispatching...' : '⚡ Send Today Releases to ALL Registered Users'}</span>
+              {sendingTarget === 'users' && (
+                <span className="absolute inset-0 -translate-x-full animate-[shimmer_1.4s_infinite] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
+              )}
+              {sendingTarget === 'users' ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Dispatching Broadcast...</span>
+                </>
+              ) : sendSuccessTarget === 'users' ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 animate-bounce" />
+                  <span>Broadcast Sent!</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  <span>⚡ Send Today Releases to ALL Registered Users</span>
+                </>
+              )}
             </button>
 
             <button
               onClick={() => handleSendBroadcast('admin')}
               disabled={actionLoading}
-              className="bg-white/10 hover:bg-white/20 disabled:opacity-50 text-gray-200 font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl border border-white/10 flex items-center gap-2 transition hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              className={`relative overflow-hidden font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl border flex items-center gap-2 transition-all duration-300 cursor-pointer disabled:opacity-75 ${
+                sendSuccessTarget === 'admin'
+                  ? 'bg-emerald-600/90 border-emerald-400/50 text-white shadow-lg shadow-emerald-600/25 scale-[1.02]'
+                  : sendingTarget === 'admin'
+                  ? 'bg-white/15 border-white/25 text-white cursor-wait'
+                  : 'bg-white/10 hover:bg-white/20 border-white/10 text-gray-200 hover:scale-[1.02] active:scale-[0.98]'
+              }`}
             >
-              <Mail className="w-4 h-4 text-amber-400" />
-              <span>Send Test Email to Admin Only</span>
+              {sendingTarget === 'admin' && (
+                <span className="absolute inset-0 -translate-x-full animate-[shimmer_1.4s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
+              )}
+              {sendingTarget === 'admin' ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                  <span>Sending Test Email...</span>
+                </>
+              ) : sendSuccessTarget === 'admin' ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 animate-bounce text-white" />
+                  <span>Test Email Sent!</span>
+                </>
+              ) : (
+                <>
+                  <Mail className="w-4 h-4 text-amber-400" />
+                  <span>Send Test Email to Admin Only</span>
+                </>
+              )}
             </button>
           </div>
 
