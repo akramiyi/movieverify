@@ -50,6 +50,7 @@ const FeaturedCarousel = ({
   const touchEndX = useRef(0);
   const pauseTimeoutRef = useRef(null);
   const iframeRef = useRef(null);
+  const revealTimerRef = useRef(null);
   const isMutedRef = useRef(isMuted);
 
   useEffect(() => {
@@ -83,11 +84,15 @@ const FeaturedCarousel = ({
 
   // Reset video ready state on slide transition
   useEffect(() => {
+    if (revealTimerRef.current) {
+      clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
     setVideoReady(false);
   }, [safeIndex]);
 
-  // Listen to YouTube IFrame API messages so the video is only visible while actively playing (playerState === 1),
-  // hiding any center pause/replay bezel overlay if YouTube pauses, buffers, or ends.
+  // Listen to YouTube IFrame API messages so the video only fades in after YouTube's
+  // initial startup controls overlay (~2s) disappears, and hides immediately if paused/ended.
   useEffect(() => {
     const handleMessage = (event) => {
       if (!event.origin || !event.origin.includes('youtube')) return;
@@ -101,10 +106,10 @@ const FeaturedCarousel = ({
       }
       if (!data || typeof data !== 'object') return;
 
-      const sendCmd = (func) => {
+      const sendCmd = (func, args = []) => {
         try {
           iframeRef.current?.contentWindow?.postMessage(
-            JSON.stringify({ event: 'command', func, args: [] }),
+            JSON.stringify({ event: 'command', func, args }),
             '*'
           );
         } catch {}
@@ -122,15 +127,38 @@ const FeaturedCarousel = ({
             : undefined;
 
       if (playerState === 1) {
-        setVideoReady(true);
-      } else if (playerState === 2 || playerState === 0) {
+        if (!revealTimerRef.current) {
+          revealTimerRef.current = setTimeout(() => {
+            revealTimerRef.current = null;
+            setVideoReady(true);
+          }, 2200);
+        }
+      } else if (playerState === 2) {
+        if (revealTimerRef.current) {
+          clearTimeout(revealTimerRef.current);
+          revealTimerRef.current = null;
+        }
         setVideoReady(false);
+        sendCmd('playVideo');
+      } else if (playerState === 0) {
+        if (revealTimerRef.current) {
+          clearTimeout(revealTimerRef.current);
+          revealTimerRef.current = null;
+        }
+        setVideoReady(false);
+        sendCmd('seekTo', [0, true]);
         sendCmd('playVideo');
       }
     };
 
     window.addEventListener('message', handleMessage);
-    return () => window.removeEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      if (revealTimerRef.current) {
+        clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = null;
+      }
+    };
   }, []);
 
   // Toggle mute/unmute via postMessage without reloading the iframe
@@ -320,7 +348,7 @@ const FeaturedCarousel = ({
                 ref={iframeRef}
                 id={`hero-bg-iframe-${safeIndex}`}
                 key={`bg-video-${safeIndex}-${currentTrailerKey}`}
-                src={`https://www.youtube-nocookie.com/embed/${currentTrailerKey}?autoplay=1&mute=1&loop=1&playlist=${currentTrailerKey}&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=${typeof window !== 'undefined' ? window.location.origin : ''}`}
+                src={`https://www.youtube-nocookie.com/embed/${currentTrailerKey}?autoplay=1&mute=1&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=${typeof window !== 'undefined' ? window.location.origin : ''}`}
                 title="Cinematic Background Video"
                 loading="eager"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
