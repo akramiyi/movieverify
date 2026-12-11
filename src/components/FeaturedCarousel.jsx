@@ -73,18 +73,67 @@ const FeaturedCarousel = ({
   const [trailerKeys, setTrailerKeys] = useState({}); // Cache movie_id -> youtubeKey
   const [isMuted, setIsMuted] = useState(true);
   const [videoReady, setVideoReady] = useState(false);
+  const [isHeroInView, setIsHeroInView] = useState(true);
+  const [isTabVisible, setIsTabVisible] = useState(() =>
+    typeof document !== 'undefined' ? document.visibilityState !== 'hidden' : true
+  );
 
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
   const pauseTimeoutRef = useRef(null);
+  const heroSectionRef = useRef(null);
   const playerContainerRef = useRef(null);
   const ytPlayerRef = useRef(null);
   const revealTimerRef = useRef(null);
   const isMutedRef = useRef(isMuted);
+  const shouldPlayHeroRef = useRef(true);
+
+  const shouldPlayHero = isHeroInView && isTabVisible && !activeTrailerModal;
 
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+
+  useEffect(() => {
+    shouldPlayHeroRef.current = shouldPlayHero;
+    const player = ytPlayerRef.current;
+    if (!player) return;
+    try {
+      if (shouldPlayHero) {
+        player.playVideo?.();
+      } else {
+        if (revealTimerRef.current) {
+          clearTimeout(revealTimerRef.current);
+          revealTimerRef.current = null;
+        }
+        setVideoReady(false);
+        player.pauseVideo?.();
+      }
+    } catch {}
+  }, [shouldPlayHero]);
+
+  // Pause hero trailer when scrolled off-screen, resume when scrolled back into view
+  useEffect(() => {
+    const node = heroSectionRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsHeroInView(entry.isIntersecting && entry.intersectionRatio >= 0.25);
+      },
+      { threshold: [0, 0.25, 0.5] }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  // Pause hero trailer when browser tab is hidden
+  useEffect(() => {
+    const onVisChange = () => {
+      setIsTabVisible(document.visibilityState !== 'hidden');
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, []);
 
   const totalMovies = movies && Array.isArray(movies) ? movies.length : 0;
   const safeIndex = totalMovies > 0 ? (currentIndex % totalMovies) : 0;
@@ -164,7 +213,7 @@ const FeaturedCarousel = ({
                   iframe.style.left = '50%';
                   iframe.style.transform = 'translate(-50%, -50%)';
                   iframe.style.objectFit = 'cover';
-                  iframe.style.width = isSmallViewport ? 'max(100%, 102vh)' : 'max(100%, 152vh)';
+                  iframe.style.width = isSmallViewport ? 'max(100%, 64vh)' : 'max(100%, 152vh)';
                   iframe.style.height = 'max(100%, 56.25vw)';
                   iframe.style.minWidth = '100%';
                   iframe.style.minHeight = '100%';
@@ -179,16 +228,26 @@ const FeaturedCarousel = ({
                 e.target.unMute?.();
                 e.target.setVolume?.(100);
               }
-              e.target.playVideo?.();
+              if (shouldPlayHeroRef.current) {
+                e.target.playVideo?.();
+              } else {
+                e.target.pauseVideo?.();
+              }
             },
             onStateChange: (e) => {
               if (isDisposed) return;
               const state = e.data;
               if (state === 1) {
+                if (!shouldPlayHeroRef.current) {
+                  e.target.pauseVideo?.();
+                  return;
+                }
                 if (!revealTimerRef.current) {
                   revealTimerRef.current = setTimeout(() => {
                     revealTimerRef.current = null;
-                    setVideoReady(true);
+                    if (shouldPlayHeroRef.current) {
+                      setVideoReady(true);
+                    }
                   }, 3500);
                 }
               } else if (state === 2) {
@@ -197,7 +256,9 @@ const FeaturedCarousel = ({
                   revealTimerRef.current = null;
                 }
                 setVideoReady(false);
-                e.target.playVideo?.();
+                if (shouldPlayHeroRef.current) {
+                  e.target.playVideo?.();
+                }
               } else if (state === 0) {
                 if (revealTimerRef.current) {
                   clearTimeout(revealTimerRef.current);
@@ -396,7 +457,8 @@ const FeaturedCarousel = ({
 
   return (
     <div
-      className="relative w-full h-[56vh] min-h-[400px] sm:h-[68vh] md:h-[85vh] md:min-h-[600px] overflow-hidden bg-black select-none group"
+      ref={heroSectionRef}
+      className="relative w-full h-[46vh] min-h-[340px] sm:h-[65vh] md:h-[85vh] md:min-h-[600px] overflow-hidden bg-black select-none group"
       onMouseEnter={() => pauseTemporarily(12000)}
       onMouseLeave={() => {
         if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
@@ -495,8 +557,14 @@ const FeaturedCarousel = ({
               <span className="text-gray-300">{(currentMovie.genre || 'Action').split(',')[0]}</span>
             </div>
 
-            {/* Description */}
-            <p className="text-gray-200 text-xs sm:text-sm md:text-base line-clamp-2 sm:line-clamp-3 font-normal leading-relaxed text-shadow max-w-xl drop-shadow-lg">
+            {/* Description (smoothly hides when trailer starts playing so video is unobstructed) */}
+            <p
+              className={`text-gray-200 text-xs sm:text-sm md:text-base line-clamp-2 sm:line-clamp-3 font-normal leading-relaxed text-shadow max-w-xl drop-shadow-lg transition-all duration-700 ease-out overflow-hidden ${
+                currentTrailerKey && videoReady
+                  ? 'opacity-0 max-h-0 !mt-0 pointer-events-none'
+                  : 'opacity-100 max-h-24'
+              }`}
+            >
               {currentMovie.description || 'Watch now with high-speed verified stream and download options.'}
             </p>
 
@@ -631,6 +699,36 @@ const FeaturedCarousel = ({
             />
           ))}
         </div>
+      )}
+
+      {/* Desktop Previous / Next Navigation Arrows */}
+      {totalMovies > 1 && (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              handlePrev();
+              pauseTemporarily(9000);
+            }}
+            className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 items-center justify-center rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white backdrop-blur-md border border-white/10 opacity-0 group-hover:opacity-100 transition-all duration-300 active:scale-90 cursor-pointer shadow-2xl"
+            title="Previous Featured Title"
+            aria-label="Previous Featured Title"
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              handleNext();
+              pauseTemporarily(9000);
+            }}
+            className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 items-center justify-center rounded-full bg-black/50 hover:bg-black/80 text-white/80 hover:text-white backdrop-blur-md border border-white/10 opacity-0 group-hover:opacity-100 transition-all duration-300 active:scale-90 cursor-pointer shadow-2xl"
+            title="Next Featured Title"
+            aria-label="Next Featured Title"
+          >
+            <ChevronRight className="w-6 h-6" />
+          </button>
+        </>
       )}
 
       {/* Full-Screen Cinema Trailer Modal */}
