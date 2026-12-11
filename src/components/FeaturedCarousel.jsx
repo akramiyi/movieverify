@@ -131,7 +131,7 @@ const FeaturedCarousel = ({
           revealTimerRef.current = setTimeout(() => {
             revealTimerRef.current = null;
             setVideoReady(true);
-          }, 2200);
+          }, 4000);
         }
       } else if (playerState === 2) {
         if (revealTimerRef.current) {
