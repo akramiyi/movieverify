@@ -820,19 +820,25 @@ export const fetchTMDBDetails = async (id, mediaType) => {
     if (res.videos && res.videos.results && res.videos.results.length > 0) {
       const youtubeVideos = res.videos.results.filter(v => v.site === 'YouTube');
       if (youtubeVideos.length > 0) {
+        const isSongOrMusic = (v) =>
+          /\b(song|songs|lyrical|jukebox|audio|soundtrack|music\s*video|ost|bgm|theme\s*music)\b/i.test(v?.name || '') ||
+          v?.type === 'Soundtrack';
+        const cleanVideos = youtubeVideos.filter(v => !isSongOrMusic(v));
+        const pool = cleanVideos.length > 0 ? cleanVideos : youtubeVideos;
+
         const pickByLangAndType = (lang, type) =>
-          youtubeVideos.find(v => v.iso_639_1 === lang && (!type || v.type === type));
+          pool.find(v => (!lang || v.iso_639_1 === lang) && (!type || v.type === type));
 
         const trailer =
           pickByLangAndType('hi', 'Trailer') ||
-          pickByLangAndType('hi', 'Teaser') ||
-          pickByLangAndType('hi') ||
           pickByLangAndType('en', 'Trailer') ||
+          pickByLangAndType(null, 'Trailer') ||
+          pickByLangAndType('hi', 'Teaser') ||
           pickByLangAndType('en', 'Teaser') ||
+          pickByLangAndType(null, 'Teaser') ||
+          pickByLangAndType('hi') ||
           pickByLangAndType('en') ||
-          youtubeVideos.find(v => v.type === 'Trailer') ||
-          youtubeVideos.find(v => v.type === 'Teaser') ||
-          youtubeVideos[0];
+          pool[0];
         trailerUrl = `https://www.youtube.com/watch?v=${trailer.key}`;
       }
     }

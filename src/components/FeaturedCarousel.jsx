@@ -21,6 +21,34 @@ const getTitleClass = (title = '') => {
   return 'text-3xl sm:text-5xl md:text-6xl lg:text-7xl';
 };
 
+// Singleton loader for the official YouTube IFrame Player API
+let ytApiPromise = null;
+const loadYouTubeIframeAPI = () => {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (window.YT && typeof window.YT.Player === 'function') {
+    return Promise.resolve(window.YT);
+  }
+  if (ytApiPromise) return ytApiPromise;
+
+  ytApiPromise = new Promise((resolve) => {
+    const prevCallback = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prevCallback === 'function') {
+        try { prevCallback(); } catch {}
+      }
+      resolve(window.YT);
+    };
+
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.async = true;
+      document.head.appendChild(tag);
+    }
+  });
+  return ytApiPromise;
+};
+
 // Clean YouTube video key extractor
 const extractYouTubeKey = (urlOrKey) => {
   if (!urlOrKey || typeof urlOrKey !== 'string') return null;
@@ -49,7 +77,8 @@ const FeaturedCarousel = ({
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
   const pauseTimeoutRef = useRef(null);
-  const iframeRef = useRef(null);
+  const playerContainerRef = useRef(null);
+  const ytPlayerRef = useRef(null);
   const revealTimerRef = useRef(null);
   const isMutedRef = useRef(isMuted);
 
@@ -91,95 +120,138 @@ const FeaturedCarousel = ({
     setVideoReady(false);
   }, [safeIndex]);
 
-  // Listen to YouTube IFrame API messages so the video only fades in after YouTube's
-  // initial startup controls overlay (~2s) disappears, and hides immediately if paused/ended.
+  // Mount official YouTube IFrame Player API instance for reliable mute/unmute & state control
+  const currentTrailerKey = currentMovie?.id ? trailerKeys[String(currentMovie.id)] : null;
+
   useEffect(() => {
-    const handleMessage = (event) => {
-      if (!event.origin || !event.origin.includes('youtube')) return;
-      let data = event.data;
-      if (typeof data === 'string') {
-        try {
-          data = JSON.parse(data);
-        } catch {
-          return;
-        }
-      }
-      if (!data || typeof data !== 'object') return;
+    if (!currentTrailerKey || !playerContainerRef.current) return;
 
-      const sendCmd = (func, args = []) => {
-        try {
-          iframeRef.current?.contentWindow?.postMessage(
-            JSON.stringify({ event: 'command', func, args }),
-            '*'
-          );
-        } catch {}
-      };
+    let isDisposed = false;
+    const container = playerContainerRef.current;
+    container.innerHTML = '';
+    const mountEl = document.createElement('div');
+    container.appendChild(mountEl);
 
-      if (data.event === 'onReady') {
-        sendCmd(isMutedRef.current ? 'mute' : 'unMute');
-      }
+    loadYouTubeIframeAPI().then((YT) => {
+      if (isDisposed || !YT || typeof YT.Player !== 'function') return;
 
-      const playerState =
-        data.event === 'onStateChange'
-          ? data.info
-          : data.event === 'infoDelivery'
-            ? data.info?.playerState
-            : undefined;
+      try {
+        const player = new YT.Player(mountEl, {
+          videoId: currentTrailerKey,
+          playerVars: {
+            autoplay: 1,
+            mute: 1,
+            controls: 0,
+            rel: 0,
+            modestbranding: 1,
+            iv_load_policy: 3,
+            disablekb: 1,
+            fs: 0,
+            playsinline: 1,
+            origin: typeof window !== 'undefined' ? window.location.origin : '',
+          },
+          events: {
+            onReady: (e) => {
+              if (isDisposed) return;
+              try {
+                const iframe = e.target.getIframe?.();
+                if (iframe) {
+                  iframe.setAttribute('tabindex', '-1');
+                  iframe.setAttribute('aria-hidden', 'true');
+                  iframe.style.position = 'absolute';
+                  iframe.style.top = '50%';
+                  iframe.style.left = '50%';
+                  iframe.style.transform = 'translate(-50%, -50%) scale(1.15)';
+                  iframe.style.width = 'max(100%, 135vh)';
+                  iframe.style.height = 'max(100%, 56.25vw)';
+                  iframe.style.minWidth = '100%';
+                  iframe.style.minHeight = '100%';
+                  iframe.style.pointerEvents = 'none';
+                  iframe.style.border = 'none';
+                }
+              } catch {}
 
-      if (playerState === 1) {
-        if (!revealTimerRef.current) {
-          revealTimerRef.current = setTimeout(() => {
-            revealTimerRef.current = null;
-            setVideoReady(true);
-          }, 4000);
-        }
-      } else if (playerState === 2) {
-        if (revealTimerRef.current) {
-          clearTimeout(revealTimerRef.current);
-          revealTimerRef.current = null;
-        }
-        setVideoReady(false);
-        sendCmd('playVideo');
-      } else if (playerState === 0) {
-        if (revealTimerRef.current) {
-          clearTimeout(revealTimerRef.current);
-          revealTimerRef.current = null;
-        }
-        setVideoReady(false);
-        sendCmd('seekTo', [0, true]);
-        sendCmd('playVideo');
-      }
-    };
+              if (isMutedRef.current) {
+                e.target.mute?.();
+              } else {
+                e.target.unMute?.();
+                e.target.setVolume?.(100);
+              }
+              e.target.playVideo?.();
+            },
+            onStateChange: (e) => {
+              if (isDisposed) return;
+              const state = e.data;
+              if (state === 1) {
+                if (!revealTimerRef.current) {
+                  revealTimerRef.current = setTimeout(() => {
+                    revealTimerRef.current = null;
+                    setVideoReady(true);
+                  }, 3500);
+                }
+              } else if (state === 2) {
+                if (revealTimerRef.current) {
+                  clearTimeout(revealTimerRef.current);
+                  revealTimerRef.current = null;
+                }
+                setVideoReady(false);
+                e.target.playVideo?.();
+              } else if (state === 0) {
+                if (revealTimerRef.current) {
+                  clearTimeout(revealTimerRef.current);
+                  revealTimerRef.current = null;
+                }
+                setVideoReady(false);
+                if (totalMoviesRef.current > 1) {
+                  handleNextRef.current?.();
+                } else {
+                  e.target.seekTo?.(0, true);
+                  e.target.playVideo?.();
+                }
+              }
+            },
+            onError: () => {
+              if (isDisposed) return;
+              const movieId = currentMovie?.id ? String(currentMovie.id) : null;
+              if (movieId) {
+                setTrailerKeys((prev) => ({ ...prev, [movieId]: null }));
+              }
+            },
+          },
+        });
+        ytPlayerRef.current = player;
+      } catch {}
+    });
 
-    window.addEventListener('message', handleMessage);
     return () => {
-      window.removeEventListener('message', handleMessage);
+      isDisposed = true;
       if (revealTimerRef.current) {
         clearTimeout(revealTimerRef.current);
         revealTimerRef.current = null;
       }
+      if (ytPlayerRef.current) {
+        try {
+          ytPlayerRef.current.destroy();
+        } catch {}
+        ytPlayerRef.current = null;
+      }
+      container.innerHTML = '';
     };
-  }, []);
+  }, [safeIndex, currentTrailerKey]);
 
-  // Helper to post YouTube IFrame API commands cleanly
-  const postPlayerCommand = useCallback((func, args = []) => {
-    try {
-      iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: 'command', func, args }),
-        '*'
-      );
-    } catch {}
-  }, []);
-
-  // Toggle mute/unmute via postMessage without reloading the iframe
+  // Sync mute/unmute when isMuted state changes
   useEffect(() => {
-    if (isMuted) {
-      postPlayerCommand('mute');
-    } else {
-      postPlayerCommand('unMute');
-      postPlayerCommand('setVolume', [100]);
-    }
-  }, [isMuted, postPlayerCommand]);
+    const player = ytPlayerRef.current;
+    if (!player) return;
+    try {
+      if (isMuted) {
+        player.mute?.();
+      } else {
+        player.unMute?.();
+        player.setVolume?.(100);
+      }
+    } catch {}
+  }, [isMuted]);
 
   // Keep index within bounds
   useEffect(() => {
@@ -258,19 +330,27 @@ const FeaturedCarousel = ({
     setCurrentIndex((prev) => (prev + 1) % totalMovies);
   }, [totalMovies]);
 
+  const handleNextRef = useRef(handleNext);
+  const totalMoviesRef = useRef(totalMovies);
+  useEffect(() => {
+    handleNextRef.current = handleNext;
+    totalMoviesRef.current = totalMovies;
+  }, [handleNext, totalMovies]);
+
   const handlePrev = useCallback(() => {
     if (totalMovies <= 1) return;
     setCurrentIndex((prev) => (prev - 1 + totalMovies) % totalMovies);
   }, [totalMovies]);
 
-  // Auto-rotation timer: 12 seconds per slide
+  // Smart auto-rotation: if a trailer is available, wait for the full trailer to finish (state === 0)
+  // before switching slides; otherwise switch after 10 seconds on the backdrop.
   useEffect(() => {
-    if (totalMovies <= 1 || isPaused) return;
-    const timer = setInterval(() => {
+    if (totalMovies <= 1 || isPaused || currentTrailerKey) return;
+    const timer = setTimeout(() => {
       handleNext();
-    }, 12000);
-    return () => clearInterval(timer);
-  }, [totalMovies, isPaused, handleNext]);
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [totalMovies, isPaused, currentTrailerKey, safeIndex, handleNext]);
 
   // Mobile swipe gestures
   const handleTouchStart = (e) => {
@@ -301,7 +381,6 @@ const FeaturedCarousel = ({
   if (!currentMovie) return null;
 
   const heroSources = getHeroBackdropSources(currentMovie);
-  const currentTrailerKey = currentMovie?.id ? trailerKeys[String(currentMovie.id)] : null;
 
   const isTvSeries = Boolean(
     currentMovie.mediaType === 'tv' ||
@@ -354,42 +433,11 @@ const FeaturedCarousel = ({
           {/* Video Layer: Full-screen looping YouTube background scene (mobile + desktop edge-to-edge) */}
           {currentTrailerKey && (
             <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none">
-              <iframe
-                ref={iframeRef}
-                id={`hero-bg-iframe-${safeIndex}`}
-                key={`bg-video-${safeIndex}-${currentTrailerKey}`}
-                src={`https://www.youtube.com/embed/${currentTrailerKey}?autoplay=1&mute=1&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=${typeof window !== 'undefined' ? window.location.origin : ''}`}
-                title="Cinematic Background Video"
-                loading="eager"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                tabIndex="-1"
-                aria-hidden="true"
-                onLoad={(e) => {
-                  try {
-                    e.target.contentWindow?.postMessage(
-                      JSON.stringify({
-                        event: 'listening',
-                        id: `hero-bg-iframe-${safeIndex}`,
-                        channel: 'widget',
-                      }),
-                      '*'
-                    );
-                  } catch {}
-                }}
-                className={`absolute pointer-events-none select-none transition-opacity duration-1000 transform-gpu ${
+              <div
+                ref={playerContainerRef}
+                className={`absolute inset-0 w-full h-full pointer-events-none select-none transition-opacity duration-1000 transform-gpu ${
                   videoReady ? 'opacity-100' : 'opacity-0'
                 }`}
-                style={{
-                  top: '50%',
-                  left: '50%',
-                  transform: 'translate(-50%, -50%) scale(1.15)',
-                  width: 'max(100%, 135vh)',
-                  height: 'max(100%, 56.25vw)',
-                  minWidth: '100%',
-                  minHeight: '100%',
-                  pointerEvents: 'none',
-                  border: 'none',
-                }}
               />
 
               {/* Completely transparent click-eater shield covering the video area to block any accidental taps/pauses */}
@@ -418,7 +466,7 @@ const FeaturedCarousel = ({
       </AnimatePresence>
 
       {/* 2. FOREGROUND CONTENT & PRIME VIDEO ACTION BUTTONS */}
-      <div className="relative z-20 w-full h-full max-w-7xl mx-auto px-4 sm:px-8 md:px-12 flex flex-col justify-end pb-12 sm:pb-20 md:pb-28">
+      <div className="relative z-20 w-full h-full px-4 sm:px-8 md:px-14 lg:px-16 flex flex-col justify-end pb-12 sm:pb-20 md:pb-28">
         <AnimatePresence mode="wait">
           <motion.div
             key={`hero-meta-${safeIndex}-${currentMovie.id}`}
@@ -428,19 +476,11 @@ const FeaturedCarousel = ({
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
             className="max-w-xl md:max-w-2xl space-y-3 sm:space-y-4"
           >
-            {/* Prime Video Badge & Series Flag */}
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded text-[11px] font-extrabold uppercase tracking-widest bg-[#00A8E1] text-black shadow-md">
-                Prime Video
-              </span>
-              <span className="text-gray-300 text-xs font-semibold tracking-wider uppercase">
-                {isTvSeries ? 'Series' : 'Feature Film'}
-              </span>
-            </div>
-
             {/* Movie Title */}
             <h1
-              className={`font-black text-white uppercase tracking-tight leading-[1.05] ${getTitleClass(currentMovie.title)} drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)]`}
+              className={`font-black text-white uppercase tracking-tight leading-[1.05] ${getTitleClass(currentMovie.title)} drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)] origin-left transition-transform duration-700 ease-out ${
+                currentTrailerKey && videoReady ? 'scale-[0.78] sm:scale-[0.82]' : 'scale-100'
+              }`}
             >
               {currentMovie.title}
             </h1>
@@ -546,12 +586,17 @@ const FeaturedCarousel = ({
             e.stopPropagation();
             const nextMuted = !isMuted;
             setIsMuted(nextMuted);
-            if (nextMuted) {
-              postPlayerCommand('mute');
-            } else {
-              postPlayerCommand('unMute');
-              postPlayerCommand('setVolume', [100]);
-              postPlayerCommand('playVideo');
+            const player = ytPlayerRef.current;
+            if (player) {
+              try {
+                if (nextMuted) {
+                  player.mute?.();
+                } else {
+                  player.unMute?.();
+                  player.setVolume?.(100);
+                  player.playVideo?.();
+                }
+              } catch {}
             }
           }}
           className="flex absolute top-20 right-3 sm:top-28 sm:right-8 md:right-12 z-30 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-black/85 border border-white/30 hover:border-white text-white items-center justify-center transition-all duration-300 cursor-pointer active:scale-90 shadow-2xl backdrop-blur-md group/vol"
