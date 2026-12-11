@@ -13,12 +13,12 @@ const getMatchPercent = (rating) => {
 const getTitleClass = (title = '') => {
   const len = (title || '').length;
   if (len > 35) {
-    return 'text-xl sm:text-3xl md:text-4xl lg:text-5xl';
+    return 'text-2xl md:text-5xl';
   }
   if (len > 22) {
-    return 'text-2xl sm:text-4xl md:text-5xl lg:text-6xl';
+    return 'text-3xl md:text-5xl';
   }
-  return 'text-3xl sm:text-5xl md:text-6xl lg:text-7xl';
+  return 'text-4xl md:text-6xl';
 };
 
 // Singleton loader for the official YouTube IFrame Player API
@@ -161,8 +161,9 @@ const FeaturedCarousel = ({
                   iframe.style.position = 'absolute';
                   iframe.style.top = '50%';
                   iframe.style.left = '50%';
-                  iframe.style.transform = 'translate(-50%, -50%) scale(1.15)';
-                  iframe.style.width = 'max(100%, 135vh)';
+                  iframe.style.transform = 'translate(-50%, -50%)';
+                  iframe.style.objectFit = 'cover';
+                  iframe.style.width = 'max(100%, 152vh)';
                   iframe.style.height = 'max(100%, 56.25vw)';
                   iframe.style.minWidth = '100%';
                   iframe.style.minHeight = '100%';
@@ -394,7 +395,7 @@ const FeaturedCarousel = ({
 
   return (
     <div
-      className="relative w-full h-[68vh] min-h-[460px] sm:h-[76vh] sm:min-h-[540px] md:h-[92vh] md:min-h-[680px] max-h-[920px] overflow-hidden bg-black select-none group"
+      className="relative w-full h-[70vh] md:h-[85vh] min-h-[460px] md:min-h-[600px] overflow-hidden bg-black select-none group"
       onMouseEnter={() => pauseTemporarily(12000)}
       onMouseLeave={() => {
         if (pauseTimeoutRef.current) clearTimeout(pauseTimeoutRef.current);
@@ -432,17 +433,17 @@ const FeaturedCarousel = ({
 
           {/* Video Layer: Full-screen looping YouTube background scene (mobile + desktop edge-to-edge) */}
           {currentTrailerKey && (
-            <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none">
+            <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none z-0">
               <div
                 ref={playerContainerRef}
-                className={`absolute inset-0 w-full h-full pointer-events-none select-none transition-opacity duration-1000 transform-gpu ${
+                className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full object-cover pointer-events-none select-none transition-opacity duration-1000 transform-gpu ${
                   videoReady ? 'opacity-100' : 'opacity-0'
                 }`}
               />
 
               {/* Completely transparent click-eater shield covering the video area to block any accidental taps/pauses */}
               <div 
-                className="absolute inset-0 w-full h-full pointer-events-auto bg-transparent z-[5]" 
+                className="absolute inset-0 w-full h-full pointer-events-auto bg-transparent z-[1]" 
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -452,21 +453,16 @@ const FeaturedCarousel = ({
           )}
 
           {/* 4. EXACT AMAZON PRIME VIDEO GRADIENT OVERLAYS */}
-          {/* Heavy black gradient on the left (from-black/95) so text is 100% readable, right side clear */}
-          <div 
-            className="absolute inset-0 z-10 pointer-events-none"
-            style={{
-              background: 'linear-gradient(to right, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.85) 30%, rgba(0, 0, 0, 0.4) 55%, transparent 75%)',
-            }}
-          />
+          {/* Strong left-to-right gradient overlay so text is readable even over bright scenes */}
+          <div className="absolute inset-0 z-[5] pointer-events-none bg-gradient-to-r from-black via-black/60 to-transparent" />
 
           {/* Cinematic bottom gradient fading seamlessly into catalog rows */}
-          <div className="absolute bottom-0 inset-x-0 h-44 sm:h-40 bg-gradient-to-t from-[#141414] via-[#141414]/90 to-transparent z-10 pointer-events-none" />
+          <div className="absolute bottom-0 inset-x-0 h-44 sm:h-40 bg-gradient-to-t from-[#141414] via-[#141414]/90 to-transparent z-[5] pointer-events-none" />
         </motion.div>
       </AnimatePresence>
 
       {/* 2. FOREGROUND CONTENT & PRIME VIDEO ACTION BUTTONS */}
-      <div className="relative z-20 w-full h-full px-4 sm:px-8 md:px-14 lg:px-16 flex flex-col justify-end pb-12 sm:pb-20 md:pb-28">
+      <div className="relative z-10 w-full h-full px-4 sm:px-8 md:px-14 lg:px-16 flex flex-col justify-end pb-12 sm:pb-20 md:pb-28">
         <AnimatePresence mode="wait">
           <motion.div
             key={`hero-meta-${safeIndex}-${currentMovie.id}`}
