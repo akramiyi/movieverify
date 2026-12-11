@@ -121,6 +121,33 @@ body {
   height: 0;
 }
 
+/* Visible sleek scrollbar exclusively for Admin Panel */
+.admin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.05);
+  -ms-overflow-style: auto;
+}
+
+.admin-scrollbar::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+  height: 6px;
+}
+
+.admin-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 9999px;
+}
+
+.admin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 9999px;
+}
+
+.admin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.45);
+}
+
 /* Utilities for smooth transitions */
 .page-transition-enter {
   opacity: 0;

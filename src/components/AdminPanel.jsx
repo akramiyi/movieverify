@@ -1294,7 +1294,7 @@ const AdminPanel = ({ onClose }) => {
   const lastUpdated = latestUpdatedMovie ? new Date(latestUpdatedMovie.updated_at || latestUpdatedMovie.created_at || 0).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'N/A';
 
   return (
-    <div className="fixed inset-0 z-[150] bg-[#0c0d12] flex flex-col p-2 sm:p-4 md:p-8 overflow-y-auto overscroll-contain">
+    <div className="fixed inset-0 z-[150] bg-[#0c0d12] flex flex-col p-2 sm:p-4 md:p-8 overflow-y-auto overscroll-contain admin-scrollbar">
       {/* 3D Glass Ambient Background Lights */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute -top-32 -left-32 w-96 h-96 bg-[#E50914]/20 rounded-full blur-[140px] animate-pulse" style={{ animationDuration: '6s' }} />
@@ -1329,8 +1329,15 @@ const AdminPanel = ({ onClose }) => {
           </div>
         </div>
 
-        {/* Navigation Tabs Bar - Horizontal swipeable pills on mobile */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-5 border-b border-white/10 relative z-10">
+        {/* Navigation Tabs Bar - Horizontal scrollable & mouse-wheel friendly */}
+        <div
+          onWheel={(e) => {
+            if (e.deltaY !== 0) {
+              e.currentTarget.scrollLeft += e.deltaY;
+            }
+          }}
+          className="flex items-center gap-1.5 overflow-x-auto admin-scrollbar pb-2.5 mb-5 border-b border-white/10 relative z-10"
+        >
           <button 
             onClick={() => setActiveTab('manager')}
             className={`transition-all duration-200 text-xs font-bold px-3.5 py-1.5 sm:py-2 rounded-full flex items-center gap-1.5 focus:outline-none backdrop-blur-md cursor-pointer border whitespace-nowrap shrink-0 ${

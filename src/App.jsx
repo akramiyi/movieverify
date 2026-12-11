@@ -391,17 +391,6 @@ function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [seeAllSection, setSeeAllSection] = useState(null);
   const [showAdmin, setShowAdmin] = useState(false);
-  const [showAuthModal, setShowAuthModal] = useState(false);
-  const [selectedActor, setSelectedActor] = useState(null);
-  const [isActorModalOpen, setIsActorModalOpen] = useState(false);
-  const [siteLocked, setSiteLocked] = useState(false);
-  const [checkingLock, setCheckingLock] = useState(true);
-
-  const handleActorSelect = (actor) => {
-    setSelectedActor(actor);
-    setIsActorModalOpen(true);
-  };
-
   const [authPopupDismissed, setAuthPopupDismissed] = useState(() => {
     try {
       if (typeof window === 'undefined') return false;
@@ -415,6 +404,17 @@ function App() {
       return false;
     }
   });
+  const [showAuthModal, setShowAuthModal] = useState(() => !authPopupDismissed && location.pathname !== '/admin');
+
+  const [selectedActor, setSelectedActor] = useState(null);
+  const [isActorModalOpen, setIsActorModalOpen] = useState(false);
+  const [siteLocked, setSiteLocked] = useState(false);
+  const [checkingLock, setCheckingLock] = useState(true);
+
+  const handleActorSelect = (actor) => {
+    setSelectedActor(actor);
+    setIsActorModalOpen(true);
+  };
 
   const handleOpenAdmin = () => {
     setShowAuthModal(false);
@@ -1368,7 +1368,7 @@ function App() {
         </Suspense>
       )}
       <InstallPWA hasNotificationPrompt={hasNotificationPrompt || showNewUserGuide} />
-      {!showIntro && !siteLocked && !showAdmin && location.pathname !== '/admin' && (
+      {!showIntro && !siteLocked && !showAdmin && !showAuthModal && location.pathname !== '/admin' && (
         <>
           <NewUserGuide
             isOpen={showNewUserGuide}
