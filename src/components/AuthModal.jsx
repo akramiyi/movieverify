@@ -64,7 +64,6 @@ const FALLBACK_COLUMN_4 = [
   { title: 'Interstellar', img: 'https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg' },
   { title: 'Gladiator', img: 'https://image.tmdb.org/t/p/w500/ty8TGRuvJLPUmAR1H1nRIsgwvim.jpg' },
   { title: 'Top Gun Maverick', img: 'https://image.tmdb.org/t/p/w500/62HCnUTziyWcpDaBO2i1DX17ljH.jpg' },
-  { title: 'KGF Chapter 2', img: 'https://image.tmdb.org/t/p/w500/khC63vwhfegq4vGsaXb4w4xPqYy.jpg' },
   { title: 'The Matrix', img: 'https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg' },
   { title: 'Pulp Fiction', img: 'https://image.tmdb.org/t/p/w500/d5iIlFn5s0ImszYzBPb8JPIfbXD.jpg' },
 ];

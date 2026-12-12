@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Download, Plus, ThumbsUp, ChevronDown, Check, Star } from 'lucide-react';
 import ImageWithFallback from './ImageWithFallback';
-import { useViewportIntersection } from '../hooks/useViewportIntersection';
 
 const getMatchPercent = (rating) => {
   const num = parseFloat(rating);
@@ -19,6 +18,9 @@ const MovieCard = ({ movie, onClick, myList = [], onToggleMyList, index = 100, r
   const isAddedToList = myList.some((m) => m.id === movie.id);
 
   const handleMouseEnter = () => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(hover: hover)').matches) {
+      return;
+    }
     if (cardRef.current) {
       const rect = cardRef.current.getBoundingClientRect();
       setCardPos({
@@ -94,13 +96,13 @@ const MovieCard = ({ movie, onClick, myList = [], onToggleMyList, index = 100, r
           className={`w-full h-full object-cover object-top rounded-md transition-opacity duration-300 z-10 relative ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
         />
         {hasDownloadLink && (
-          <div className="absolute top-1.5 right-1.5 bg-green-600/90 text-white text-[9px] md:text-[10px] font-bold px-1.5 py-0.5 rounded shadow-md uppercase tracking-wider backdrop-blur-sm z-10 flex items-center gap-0.5">
+          <div className="absolute top-1.5 right-1.5 bg-green-600/95 text-white text-[9px] md:text-[10px] font-bold px-1.5 py-0.5 rounded shadow-md uppercase tracking-wider z-10 flex items-center gap-0.5">
             <Download className="w-2.5 h-2.5 stroke-[3]" />
             Available
           </div>
         )}
         {displayRating && (
-          <div className="absolute top-1.5 left-1.5 bg-black/75 backdrop-blur-md text-amber-300 border border-amber-400/30 text-[9px] md:text-[10px] font-black px-1.5 py-0.5 rounded shadow-md z-10 flex items-center gap-0.5">
+          <div className="absolute top-1.5 left-1.5 bg-black/85 text-amber-300 border border-amber-400/30 text-[9px] md:text-[10px] font-black px-1.5 py-0.5 rounded shadow-md z-10 flex items-center gap-0.5">
             <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
             <span>{displayRating}</span>
           </div>

@@ -237,3 +237,9 @@ body {
     transform: translateX(200%);
   }
 }
+
+/* Skip off-screen layout & paint work for movie rows until scrolled near viewport */
+.movie-row-container {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
